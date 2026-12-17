@@ -1,0 +1,10 @@
+capsoryn-web
+Copyright 2026 the Capsoryn authors. Licensed under the Apache License, Version 2.0.
+
+Third-party software used as npm dependencies (not copied into this repository):
+
+  next        MIT   https://github.com/vercel/next.js
+  react       MIT   https://github.com/facebook/react
+  react-dom   MIT   https://github.com/facebook/react
+  Fonts (Bricolage Grotesque, Public Sans, JetBrains Mono) are loaded through next/font
+  and are licensed under the SIL Open Font License 1.1.
