@@ -1,0 +1,103 @@
+"use client";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { api, money, shortModel, type CapsuleSummary } from "@/lib/api";
+import { hasWallet, signInWithWallet } from "@/lib/wallet";
+import { Dot } from "./Status";
+import { usePoll } from "./usePoll";
+import { useState } from "react";
+
+function tree(list: CapsuleSummary[]) {
+  const byId = new Map(list.map((c) => [c.capsule_id, c]));
+  const roots = list.filter((c) => !c.parent || !byId.has(c.parent.capsule_id));
+  const kids = (id: string) => list.filter((c) => c.parent?.capsule_id === id);
+  const out: { c: CapsuleSummary; depth: number }[] = [];
+  const walk = (c: CapsuleSummary, depth: number) => {
+    out.push({ c, depth });
+    kids(c.capsule_id).forEach((k) => walk(k, depth + 1));
+  };
+  roots.forEach((r) => walk(r, 0));
+  return out;
+}
+
+export default function Rail() {
+  const path = usePathname();
+  const [list, listErr] = usePoll(api.list, 3000);
+  const [me, , reloadMe] = usePoll(api.me, 15000);
+  const [authErr, setAuthErr] = useState<string | null>(null);
+  const needsLogin = listErr?.includes("sign in");
+
+  async function login() {
+    setAuthErr(null);
+    try {
+      await signInWithWallet();
+      reloadMe();
+      location.reload();
+    } catch (e) {
+      setAuthErr(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  return (
+    <nav className="rail" aria-label="Capsules">
+      <Link href="/" className="brand">
+        <span className="brand-mark" aria-hidden />
+        Capsoryn
+      </Link>
+      <div className="rail-head">
+        <span>Your agents</span>
+        <Link href="/">New</Link>
+      </div>
+      {list && list.length === 0 && <p className="rail-foot">No agents yet.</p>}
+      <ul className="rail-list">
+        {list &&
+          tree(list).map(({ c, depth }) => {
+            const href = `/c/${encodeURIComponent(c.name)}`;
+            return (
+              <li key={c.capsule_id} className={`rail-item ${depth ? "child" : ""}`}>
+                <Link href={href} aria-current={path === href ? "page" : undefined}>
+                  <span className="nm">
+                    <Dot c={c} />
+                    {c.name}
+                  </span>
+                  <span className="sub">
+                    {shortModel(c.model)}, {money(c.usage.model_cost_usd)} spent
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
+      </ul>
+      {listErr && !needsLogin && (
+        <p className="rail-foot">
+          Can’t reach the Capsoryn API. Start it with <code>capsoryn serve</code>.
+        </p>
+      )}
+      {me?.mode === "hosted" && (
+        <div className="rail-foot">
+          {me.address ? (
+            <>
+              <div>
+                Signed in as <code>{me.address.slice(0, 6)}…{me.address.slice(-4)}</code>
+              </div>
+              <div>Credits: {money(me.credits_usd ?? 0)}</div>
+              <button className="btn" style={{ marginTop: 8 }} onClick={() => api.signOut().then(() => location.reload())}>
+                Sign out
+              </button>
+            </>
+          ) : null}
+        </div>
+      )}
+      {needsLogin && (
+        <div className="rail-foot">
+          <p style={{ marginTop: 0 }}>Sign in with your wallet to see your agents.</p>
+          <button className="btn primary" onClick={login} disabled={!hasWallet()}>
+            Sign in with wallet
+          </button>
+          {!hasWallet() && <p>No browser wallet found.</p>}
+          {authErr && <p className="notice">{authErr}</p>}
+        </div>
+      )}
+    </nav>
+  );
+}
