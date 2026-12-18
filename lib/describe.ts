@@ -9,6 +9,7 @@ const clip = (s: string, n = 220) => (s.length > n ? s.slice(0, n - 1) + "…" :
 export function describe(e: CapsuleEvent, t: T): Line | null {
   const d = e.data;
   const model = (m: string) => t(shortModel(m));
+  const step = (id: string) => t("step {n}", { n: Number(id.replace(/\D/g, "")) });
   switch (e.type) {
     case "capsule_created":
       return { title: t("Agent created"), detail: t("Model: {m}", { m: model(d.model) }), tone: "milestone" };
@@ -47,11 +48,11 @@ export function describe(e: CapsuleEvent, t: T): Line | null {
     case "checkpoint":
       return null; // shown on the strand
     case "restore":
-      return { title: t("Moved back to {id}", { id: d.to_checkpoint }), tone: "milestone" };
+      return { title: t("Moved back to {id}", { id: step(d.to_checkpoint) }), tone: "milestone" };
     case "recover":
       return {
         title: t("Recovered after an interrupted run"),
-        detail: t("Rolled back to {id}; the unfinished step will run again.", { id: d.to_checkpoint }),
+        detail: t("Rolled back to {id}; the unfinished step will run again.", { id: step(d.to_checkpoint) }),
         tone: "milestone",
       };
     case "model_switch":
@@ -63,14 +64,14 @@ export function describe(e: CapsuleEvent, t: T): Line | null {
       };
     case "fork":
       return d.branch
-        ? { title: t("Branched {b} from {id}", { b: d.branch, id: d.from_checkpoint }), detail: model(d.model), tone: "milestone" }
-        : { title: t("Started as a branch from {id}", { id: d.from_checkpoint }), tone: "milestone" };
+        ? { title: t("Branched {b} from {id}", { b: d.branch, id: step(d.from_checkpoint) }), detail: model(d.model), tone: "milestone" }
+        : { title: t("Started as a branch from {id}", { id: step(d.from_checkpoint) }), tone: "milestone" };
     case "promote":
       return { title: t("Adopted the result of {b}", { b: d.branch }), tone: "good" };
     case "migrate":
       return { title: t("Moved to another machine"), tone: "milestone" };
     case "anchor":
-      return { title: t("Published {id} on-chain", { id: d.checkpoint }), detail: t("Block {n}", { n: d.block }), tone: "good" };
+      return { title: t("Published {id} on-chain", { id: step(d.checkpoint) }), detail: t("Block {n}", { n: d.block }), tone: "good" };
     case "error":
       return { title: t("Error"), detail: clip(d.message ?? ""), tone: "bad" };
     default:
