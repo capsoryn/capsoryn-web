@@ -220,17 +220,17 @@ export const ZH: Record<string, string> = {
   "Shown as the agent last wrote them. Changes made by commands it ran aren’t included.":
     "显示的是智能体最后一次写入的内容，不包括它执行的命令所做的改动。",
   "Parse dates": "解析日期",
-  "Summarise a CSV": "汇总 CSV",
-  "Solve a sudoku": "解数独",
-  "Check passwords": "检查密码强度",
+  "Count words": "统计词频",
+  "Convert units": "换算单位",
+  "Roman numerals": "罗马数字",
   "Write dates.py with a function that parses ISO 8601 dates and times, including time zones. Add unit tests for valid and invalid input.":
     "编写 dates.py，其中的函数能解析 ISO 8601 日期和时间（含时区）。为有效和无效输入添加单元测试。",
-  "Write report.py that reads a CSV file and prints the row count and the minimum, maximum and mean of each numeric column. Add unit tests with a small sample file.":
-    "编写 report.py，读取一个 CSV 文件，输出行数以及每个数字列的最小值、最大值和平均值。用一个小样本文件添加单元测试。",
-  "Write sudoku.py that solves a 9 by 9 sudoku given as a string of 81 digits, with 0 for empty cells. Add unit tests with one easy and one hard puzzle.":
-    "编写 sudoku.py，求解 9×9 数独；输入是 81 位数字的字符串，空格用 0 表示。用一道简单题和一道难题添加单元测试。",
-  "Write strength.py that scores a password from 0 to 4 and says how to improve it. Use only the standard library. Add unit tests.":
-    "编写 strength.py，为密码打 0 到 4 分，并说明怎样改进。只使用标准库，并添加单元测试。",
+  "Write words.py with top_words(text, n) that returns the n most common words with their counts, ignoring capital letters and punctuation. Add unit tests.":
+    "编写 words.py，其中 top_words(text, n) 返回出现次数最多的 n 个单词及其次数，忽略大小写和标点。添加单元测试。",
+  "Write convert.py that converts between metres, feet, kilometres and miles. Add unit tests that convert there and back.":
+    "编写 convert.py，在米、英尺、公里和英里之间换算。添加来回换算的单元测试。",
+  "Write roman.py with to_roman(n) and from_roman(text) for whole numbers from 1 to 3999. Add unit tests that turn every number into numerals and back.":
+    "编写 roman.py，为 1 到 3999 的整数实现 to_roman(n) 和 from_roman(text)。添加单元测试，把每个数字转成罗马数字再转回来。",
   "Stop it, or crash it": "停掉它，或让它崩溃",
   "It goes on from the last saved step. Nothing before that is lost.": "它会从最后保存的一步接着做，之前的工作不会丢。",
   "Change its model halfway": "中途更换模型",

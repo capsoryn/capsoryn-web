@@ -8,9 +8,9 @@ import { askSignIn, leaveNote, loadDraft, nameFrom, saveDraft } from "@/lib/sess
 // each can be done in an empty folder with Python alone, which is what the sandbox has
 const EXAMPLES = [
   { label: "Parse dates", goal: "Write dates.py with a function that parses ISO 8601 dates and times, including time zones. Add unit tests for valid and invalid input." },
-  { label: "Summarise a CSV", goal: "Write report.py that reads a CSV file and prints the row count and the minimum, maximum and mean of each numeric column. Add unit tests with a small sample file." },
-  { label: "Solve a sudoku", goal: "Write sudoku.py that solves a 9 by 9 sudoku given as a string of 81 digits, with 0 for empty cells. Add unit tests with one easy and one hard puzzle." },
-  { label: "Check passwords", goal: "Write strength.py that scores a password from 0 to 4 and says how to improve it. Use only the standard library. Add unit tests." },
+  { label: "Count words", goal: "Write words.py with top_words(text, n) that returns the n most common words with their counts, ignoring capital letters and punctuation. Add unit tests." },
+  { label: "Convert units", goal: "Write convert.py that converts between metres, feet, kilometres and miles. Add unit tests that convert there and back." },
+  { label: "Roman numerals", goal: "Write roman.py with to_roman(n) and from_roman(text) for whole numbers from 1 to 3999. Add unit tests that turn every number into numerals and back." },
 ];
 const CHECK = "python -m unittest";
 const NAME = /^[a-z0-9][a-z0-9._-]{0,63}$/;
