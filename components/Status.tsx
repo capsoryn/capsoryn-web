@@ -1,4 +1,6 @@
+"use client";
 import type { CapsuleSummary } from "@/lib/api";
+import { useT } from "@/lib/i18n";
 
 const LABEL: Record<string, string> = {
   created: "Not started",
@@ -21,6 +23,7 @@ export function Dot({ c }: { c: Pick<CapsuleSummary, "status" | "running" | "wai
 }
 
 export function Pill({ c }: { c: Pick<CapsuleSummary, "status" | "running" | "waiting"> }) {
+  const t = useT();
   const s = stateOf(c);
-  return <span className={`pill ${s}`}>{LABEL[s] ?? s}</span>;
+  return <span className={`pill ${s}`}>{t(LABEL[s] ?? s)}</span>;
 }

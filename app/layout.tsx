@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Instrument_Sans, JetBrains_Mono } from "next/font/google";
+import { cookies, headers } from "next/headers";
 import Rail from "@/components/Rail";
+import { LangProvider, type Lang } from "@/lib/i18n";
 import "./globals.css";
 
 const sans = Instrument_Sans({ subsets: ["latin"], variable: "--font-sans" });
@@ -13,14 +15,24 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { themeColor: "#0b0a09", colorScheme: "dark" };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+/** The language picked earlier, or else the one the browser asks for first. */
+async function language(): Promise<Lang> {
+  const picked = (await cookies()).get("capsoryn_lang")?.value;
+  if (picked === "zh" || picked === "en") return picked;
+  return /^zh\b/i.test((await headers()).get("accept-language") ?? "") ? "zh" : "en";
+}
+
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const lang = await language();
   return (
-    <html lang="en" className={`${sans.variable} ${jetbrains.variable}`}>
+    <html lang={lang === "zh" ? "zh-CN" : "en"} className={`${sans.variable} ${jetbrains.variable}`}>
       <body>
-        <div className="shell">
-          <Rail />
-          <main>{children}</main>
-        </div>
+        <LangProvider initial={lang}>
+          <div className="shell">
+            <Rail />
+            <main>{children}</main>
+          </div>
+        </LangProvider>
       </body>
     </html>
   );

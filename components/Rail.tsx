@@ -3,6 +3,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { api, money, parentOf, shortModel, type CapsuleSummary } from "@/lib/api";
+import { useLang } from "@/lib/i18n";
 import { hasWallet, signInWithWallet } from "@/lib/wallet";
 import Contained from "./Contained";
 import { Dot } from "./Status";
@@ -26,6 +27,7 @@ function tree(list: CapsuleSummary[]) {
 
 export default function Rail() {
   const path = usePathname();
+  const { lang, t, setLang } = useLang();
   const [list, listErr] = usePoll(api.list, 3000);
   const [me, , reloadMe] = usePoll(api.me, 15000);
   const [meta] = usePoll(api.meta, 60000);
@@ -36,7 +38,7 @@ export default function Rail() {
   async function login() {
     setAuthErr(null);
     try {
-      await signInWithWallet();
+      await signInWithWallet(t);
       reloadMe();
       location.reload();
     } catch (e) {
@@ -45,7 +47,7 @@ export default function Rail() {
   }
 
   return (
-    <nav className="rail" aria-label="Capsules">
+    <nav className="rail" aria-label={t("Capsules")}>
       <Link href="/" className="brand">
         <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true">
           <path d="M12.00 0.50 17.43 3.63 7.47 9.38 2.04 6.25z" fill="#8b837a" />
@@ -58,10 +60,10 @@ export default function Rail() {
         Capsoryn
       </Link>
       <Link href="/" className="rail-new">
-        New agent <span aria-hidden="true">+</span>
+        {t("New agent")} <span aria-hidden="true">+</span>
       </Link>
-      <div className="rail-head">Your agents</div>
-      {list && list.length === 0 && <p className="rail-foot">No agents yet.</p>}
+      <div className="rail-head">{t("Your agents")}</div>
+      {list && list.length === 0 && <p className="rail-foot">{t("No agents yet.")}</p>}
       <ul className="rail-list">
         {list &&
           tree(list).map(({ c, depth }) => {
@@ -74,7 +76,7 @@ export default function Rail() {
                     {c.name}
                   </span>
                   <span className="sub">
-                    {shortModel(c.model)}
+                    {t(shortModel(c.model))}
                   </span>
                 </Link>
               </li>
@@ -83,13 +85,13 @@ export default function Rail() {
       </ul>
       {listErr && !needsLogin && (
         <p className="rail-foot">
-          Can’t reach the Capsoryn API. Start it with <code>capsoryn serve</code>.
+          {t("Can’t reach the Capsoryn API. Start it with")} <code>capsoryn serve</code>{lang === "en" && "."}
         </p>
       )}
       {privy && (needsLogin || me?.address) && (
         <div className="rail-foot">
-          {needsLogin && <p style={{ marginTop: 0 }}>Sign in with your email or wallet to run agents.</p>}
-          <Contained fallback={<p className="notice">Sign-in didn’t load. Reload the page to try again.</p>}>
+          {needsLogin && <p style={{ marginTop: 0 }}>{t("Sign in with your email or wallet to run agents.")}</p>}
+          <Contained fallback={<p className="notice">{t("Sign-in didn’t load. Reload the page to try again.")}</p>}>
             <PrivySignIn appId={privy} signedIn={!needsLogin} />
           </Contained>
         </div>
@@ -99,11 +101,11 @@ export default function Rail() {
           {me.address ? (
             <>
               <div>
-                Signed in as <code>{me.address.slice(0, 6)}…{me.address.slice(-4)}</code>
+                {t("Signed in as")} <code>{me.address.slice(0, 6)}…{me.address.slice(-4)}</code>
               </div>
-              <div>Credits: {money(me.credits_usd ?? 0)}</div>
+              <div>{t("Credits: {usd}", { usd: money(me.credits_usd ?? 0) })}</div>
               <button className="btn" style={{ marginTop: 8 }} onClick={() => api.signOut().then(() => location.reload())}>
-                Sign out
+                {t("Sign out")}
               </button>
             </>
           ) : null}
@@ -111,17 +113,21 @@ export default function Rail() {
       )}
       {needsLogin && meta && !privy && (
         <div className="rail-foot">
-          <p style={{ marginTop: 0 }}>Sign in with your wallet to see your agents.</p>
+          <p style={{ marginTop: 0 }}>{t("Sign in with your wallet to see your agents.")}</p>
           <button className="btn primary" onClick={login} disabled={!hasWallet()}>
-            Sign in with wallet
+            {t("Sign in with wallet")}
           </button>
-          {!hasWallet() && <p>No browser wallet found.</p>}
+          {!hasWallet() && <p>{t("No browser wallet found.")}</p>}
           {authErr && <p className="notice">{authErr}</p>}
         </div>
       )}
       <div className="rail-links">
-        <a href="https://capsoryn.xyz/">Main site</a>
-        <a href="https://capsoryn.xyz/docs/">Docs</a>
+        <a href={`https://capsoryn.xyz/${lang === "zh" ? "zh/" : ""}`}>{t("Main site")}</a>
+        <a href={`https://capsoryn.xyz/${lang === "zh" ? "zh/" : ""}docs/`}>{t("Docs")}</a>
+        <button type="button" lang={lang === "en" ? "zh-CN" : "en"} aria-label={lang === "en" ? "中文" : "English"}
+          onClick={() => setLang(lang === "en" ? "zh" : "en")}>
+          {lang === "en" ? "中文" : "EN"}
+        </button>
       </div>
     </nav>
   );

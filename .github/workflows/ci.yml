@@ -16,6 +16,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
+      - run: pnpm check:zh
       - run: pnpm build
         env:
           NEXT_TELEMETRY_DISABLED: "1"

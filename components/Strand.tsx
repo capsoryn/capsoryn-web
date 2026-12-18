@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { CapsuleEvent, CapsuleSummary, Checkpoint } from "@/lib/api";
+import { useT } from "@/lib/i18n";
 import { anchored, marks, type Mark } from "@/lib/history";
 import { stateOf } from "./Status";
 
@@ -10,7 +11,8 @@ const PAD = 40;
 const Y = 72;
 const BRANCH_Y = Y + 64;
 const BRANCH_ROW = 32;
-const MARK_LABEL = 7.4; // px per character, roughly
+// px, roughly: a Chinese character is about twice as wide as a Latin one
+const labelWidth = (s: string) => [...s].reduce((w, ch) => w + (ch > "\u2e80" ? 14.5 : 7.4), 0);
 
 /**
  * The capsule's history as one line: a square per checkpoint in the colour of the model that made it,
@@ -36,6 +38,7 @@ export default function Strand({
   selected: string | null;
   onSelect: (id: string) => void;
 }) {
+  const t = useT();
   const box = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState(0);
   const any = checkpoints.length > 0;
@@ -58,11 +61,11 @@ export default function Strand({
     if (dot) box.current!.scrollLeft = Math.max(0, dot.x.baseVal.value - 120);
   }, [branches.length]);
 
-  if (!any) return <p className="empty">No checkpoints yet. The first one is saved when the agent starts.</p>;
+  if (!any) return <p className="empty">{t("No checkpoints yet. The first one is saved when the agent starts.")}</p>;
 
   const marked = marks(events, checkpoints);
   const receipts = anchored(events);
-  const markWidth = (m: Mark) => Math.max(GAP, m.label.length * MARK_LABEL + 28);
+  const markWidth = (m: Mark) => Math.max(GAP, labelWidth(t(m.label)) + 28);
   const color = (m: string) => `m${Math.max(0, models.indexOf(m)) % 3}`;
 
   // lay everything out left to right, then share spare width between the gaps
@@ -89,7 +92,7 @@ export default function Strand({
   const height = branches.length ? BRANCH_Y + (branches.length - 1) * BRANCH_ROW + 24 : Y + 48;
 
   return (
-    <div className="strand" role="group" aria-label="History" ref={box}>
+    <div className="strand" role="group" aria-label={t("History")} ref={box}>
       <svg width={width} height={height}>
         {end > x.get(last.id)! && <line className="line old" x1={x.get(last.id)} y1={Y} x2={end} y2={Y} />}
         {checkpoints.map((c, i) => {
@@ -136,7 +139,7 @@ export default function Strand({
               ) : (
                 <rect x={mx - 7} y={Y - 7} width={14} height={14} transform={`rotate(45 ${mx} ${Y})`} />
               )}
-              <text x={mx} y={Y - 24} textAnchor="middle">{m.label}</text>
+              <text x={mx} y={Y - 24} textAnchor="middle">{t(m.label)}</text>
             </g>
           );
         })}
@@ -147,7 +150,7 @@ export default function Strand({
           const cls = ["node", color(c.model), isHead ? "head" : "", live.has(c.id) ? "" : "off", selected === c.id ? "selected" : ""].join(" ");
           return (
             <g key={c.id} className={cls} tabIndex={0} role="button" aria-pressed={selected === c.id}
-              aria-label={`${c.id}${isHead ? ", current" : ""}${receipts.has(c.id) ? ", has an on-chain receipt" : ""}`}
+              aria-label={t(`{id}${isHead ? ", current" : ""}${receipts.has(c.id) ? ", has an on-chain receipt" : ""}`, { id: c.id })}
               onClick={() => onSelect(c.id)}
               onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onSelect(c.id))}>
               <rect x={cx - 22} y={Y - 22} width={44} height={58} fill="transparent" />

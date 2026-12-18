@@ -2,18 +2,20 @@
 import { PrivyProvider, usePrivy } from "@privy-io/react-auth";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
+import { useLang, useT } from "@/lib/i18n";
 
 /**
  * Sign in with email or a wallet through Privy, then swap Privy's token for our own session
  * cookie. Loaded only on a hosted server, so a local dashboard never contacts Privy.
  */
 export default function PrivySignIn({ appId, signedIn }: { appId: string; signedIn: boolean }) {
+  const { t } = useLang();
   return (
     <PrivyProvider
       appId={appId}
       config={{
         loginMethods: ["email", "wallet"],
-        appearance: { theme: "#131110", accentColor: "#ff8a4a", landingHeader: "Sign in to Capsoryn" },
+        appearance: { theme: "#131110", accentColor: "#ff8a4a", landingHeader: t("Sign in to Capsoryn") },
         // signing in only proves who you are; nobody needs a new wallet for that
         embeddedWallets: { ethereum: { createOnLogin: "off" } },
       }}
@@ -24,6 +26,7 @@ export default function PrivySignIn({ appId, signedIn }: { appId: string; signed
 }
 
 function Box({ signedIn }: { signedIn: boolean }) {
+  const t = useT();
   const { ready, authenticated, user, login, logout, getAccessToken } = usePrivy();
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -63,17 +66,17 @@ function Box({ signedIn }: { signedIn: boolean }) {
     const who = user?.email?.address ?? (w ? `${w.slice(0, 6)}…${w.slice(-4)}` : null);
     return (
       <>
-        {who && <div className="who">Signed in as {who}</div>}
-        <button className="btn" disabled={busy} onClick={signOut}>Sign out</button>
+        {who && <div className="who">{t("Signed in as")} {who}</div>}
+        <button className="btn" disabled={busy} onClick={signOut}>{t("Sign out")}</button>
       </>
     );
   }
   return (
     <>
       <button className="btn primary" disabled={!ready || busy} onClick={() => (authenticated ? exchange() : login())}>
-        {busy ? "Signing in…" : "Sign in"}
+        {busy ? t("Signing in…") : t("Sign in")}
       </button>
-      {err && <p className="notice">{err}</p>}
+      {err && <p className="notice">{t(err)}</p>}
     </>
   );
 }

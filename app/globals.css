@@ -923,9 +923,13 @@ table.grid {
   padding-top: 28px;
 }
 
-.rail-links a {
-  flex: 1;
-  padding: 10px 14px;
+.rail-links :is(a, button) {
+  flex: auto;
+  padding: 10px 8px;
+  background: none;
+  font: inherit;
+  text-transform: inherit;
+  cursor: pointer;
   border: 1px solid var(--edge);
   color: var(--text-2);
   text-align: center;
@@ -933,11 +937,11 @@ table.grid {
   white-space: nowrap;
 }
 
-.rail-links a + a {
+.rail-links :is(a, button) + :is(a, button) {
   border-left: 0;
 }
 
-.rail-links a:hover {
+.rail-links :is(a, button):hover {
   color: var(--ink);
   background: var(--text);
 }
@@ -1009,7 +1013,7 @@ table.grid {
     margin: 0 12px 0 0;
     padding: 0;
   }
-  .rail-links a {
+  .rail-links :is(a, button) {
     padding: 7px 11px;
   }
   .rail-list {
@@ -1050,7 +1054,25 @@ table.grid {
 }
 
 @media (max-width: 350px) {
-  .rail-links a {
+  .rail-links :is(a, button) {
     padding: 7px 6px;
   }
+}
+
+/* Chinese: the reader's own system font, untightened */
+:lang(zh) {
+  --cjk: "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei", "Noto Sans SC", "Noto Sans CJK SC";
+  --display: var(--font-sans), var(--cjk), sans-serif;
+  --body: var(--font-sans), var(--cjk), sans-serif;
+  --code: var(--font-jetbrains), var(--cjk), monospace;
+}
+
+:lang(zh) :is(h1, h2, h3) {
+  letter-spacing: 0;
+  line-height: 1.25;
+  font-weight: 500;
+}
+
+:lang(zh) :is(p, .detail) {
+  line-height: 1.7;
 }

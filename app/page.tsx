@@ -5,9 +5,11 @@ import { useState } from "react";
 import Limits from "@/components/Limits";
 import { Pill } from "@/components/Status";
 import { usePoll } from "@/components/usePoll";
+import { useT } from "@/lib/i18n";
 import { api, shortModel, spent, when } from "@/lib/api";
 
 export default function Home() {
+  const t = useT();
   const router = useRouter();
   const [list] = usePoll(api.list, 3000);
   const [meta] = usePoll(api.meta, 60000);
@@ -48,25 +50,24 @@ export default function Home() {
     <>
       <div className="overview-head">
         <div>
-          <h1>Agents that keep their work</h1>
+          <h1>{t("Agents that keep their work")}</h1>
           <p className="lede">
-            Each agent lives in a capsule: its task, its conversation, its files and a tamper-evident log.
-            Stop it, crash it, hand it to another model or another machine, and it carries on.
+            {t("Each agent lives in a capsule: its task, its conversation, its files and a tamper-evident log. Stop it, crash it, hand it to another model or another machine, and it carries on.")}
           </p>
         </div>
       </div>
 
       {hosted && <Limits meta={meta} me={me} />}
 
-      <form className="new-form" onSubmit={create} aria-label="Start a new agent">
+      <form className="new-form" onSubmit={create} aria-label={t("Start a new agent")}>
         <label className="field">
-          Name
+          {t("Name")}
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="add-login-tests"
             pattern="[a-z0-9][a-z0-9._\-]{0,63}" required />
-          <span className="hint">Lowercase letters, numbers, dots and dashes.</span>
+          <span className="hint">{t("Lowercase letters, numbers, dots and dashes.")}</span>
         </label>
         <label className="field">
-          Model
+          {t("Model")}
           {offered.length ? (
             <select value={chosenModel} onChange={(e) => setModel(e.target.value)}>
               {offered.map((m) => (
@@ -76,23 +77,23 @@ export default function Home() {
           ) : (
             <input value={model} onChange={(e) => setModel(e.target.value)} placeholder="anthropic/claude-sonnet-5-5" />
           )}
-          {!offered.length && <span className="hint">Leave empty to use the scripted test model.</span>}
+          {!offered.length && <span className="hint">{t("Leave empty to use the scripted test model.")}</span>}
         </label>
         <label className="field wide">
-          What should the agent do?
+          {t("What should the agent do?")}
           <textarea rows={3} value={goal} onChange={(e) => setGoal(e.target.value)} required
-            placeholder="Add a function that parses ISO dates, with unit tests." />
+            placeholder={t("Add a function that parses ISO dates, with unit tests.")} />
         </label>
         <label className="field wide">
-          How do we know it worked? <span className="hint">A command that exits 0 on success. Optional.</span>
+          {t("How do we know it worked?")} <span className="hint">{t("A command that exits 0 on success. Optional.")}</span>
           <input className="code" value={acceptance} onChange={(e) => setAcceptance(e.target.value)}
             placeholder="python -m unittest" />
         </label>
         <div className="wide">
-          <button className="btn primary" disabled={busy || signedOut}>Create agent</button>
-          {signedOut && <span className="hint"> Sign in first.</span>}
+          <button className="btn primary" disabled={busy || signedOut}>{t("Create agent")}</button>
+          {signedOut && <span className="hint"> {t("Sign in first.")}</span>}
         </div>
-        {err && <p className="notice wide">{err}</p>}
+        {err && <p className="notice wide">{t(err)}</p>}
       </form>
 
       {roots.length > 0 && (
@@ -100,12 +101,12 @@ export default function Home() {
         <table className="grid">
           <thead>
             <tr>
-              <th>Agent</th>
-              <th>State</th>
-              <th>Model</th>
-              <th className="num">Model calls</th>
-              <th className="num">Spent</th>
-              <th>Last change</th>
+              <th>{t("Agent")}</th>
+              <th>{t("State")}</th>
+              <th>{t("Model")}</th>
+              <th className="num">{t("Model calls")}</th>
+              <th className="num">{t("Spent")}</th>
+              <th>{t("Last change")}</th>
             </tr>
           </thead>
           <tbody>
@@ -113,10 +114,10 @@ export default function Home() {
               <tr key={c.name}>
                 <td><Link href={`/c/${encodeURIComponent(c.name)}`}>{c.name}</Link></td>
                 <td><Pill c={c} /></td>
-                <td>{shortModel(c.model)}</td>
+                <td>{t(shortModel(c.model))}</td>
                 <td className="num">{c.usage.model_calls}</td>
-                <td className="num">{spent(c.model, c.usage)}</td>
-                <td>{when(c.updated_at)}</td>
+                <td className="num">{t(spent(c.model, c.usage))}</td>
+                <td>{t(when(c.updated_at))}</td>
               </tr>
             ))}
           </tbody>
