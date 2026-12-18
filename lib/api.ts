@@ -240,3 +240,17 @@ export const when = (iso: string) => {
   if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
   return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 };
+
+/** Agents with their branches right below them. */
+export function tree(list: CapsuleSummary[]) {
+  const above = new Map(list.map((c) => [c.name, parentOf(c, list)?.name]));
+  const roots = list.filter((c) => !above.get(c.name));
+  const kids = (name: string) => list.filter((c) => above.get(c.name) === name);
+  const out: { c: CapsuleSummary; depth: number }[] = [];
+  const walk = (c: CapsuleSummary, depth: number) => {
+    out.push({ c, depth });
+    kids(c.name).forEach((k) => walk(k, depth + 1));
+  };
+  roots.forEach((r) => walk(r, 0));
+  return out;
+}

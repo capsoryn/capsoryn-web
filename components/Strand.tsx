@@ -157,7 +157,7 @@ export default function Strand({
               {receipts.has(c.id) && <rect className="receipt" x={cx - 15} y={Y - 15} width={30} height={30} />}
               {selected === c.id && <rect className="ring" x={cx - 13} y={Y - 13} width={26} height={26} />}
               <rect className="bead" x={cx - half} y={Y - half} width={half * 2} height={half * 2} />
-              <text x={cx} y={Y + 32} textAnchor="middle">{c.id.replace("cp-", "")}</text>
+              <text x={cx} y={Y + 32} textAnchor="middle">{Number(c.id.replace(/\D/g, ""))}</text>
             </g>
           );
         })}

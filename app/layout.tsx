@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Instrument_Sans, JetBrains_Mono } from "next/font/google";
 import { cookies, headers } from "next/headers";
-import Rail from "@/components/Rail";
+import TopBar from "@/components/TopBar";
 import { LangProvider, type Lang } from "@/lib/i18n";
 import "./globals.css";
 
@@ -28,10 +28,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang={lang === "zh" ? "zh-CN" : "en"} className={`${sans.variable} ${jetbrains.variable}`}>
       <body>
         <LangProvider initial={lang}>
-          <div className="shell">
-            <Rail />
-            <main>{children}</main>
-          </div>
+          <TopBar />
+          <main>{children}</main>
         </LangProvider>
       </body>
     </html>

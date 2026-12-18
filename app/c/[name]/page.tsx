@@ -2,31 +2,26 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
+import Actions from "@/components/agent/Actions";
+import Activity from "@/components/agent/Activity";
+import Branches from "@/components/agent/Branches";
+import CheckpointPanel from "@/components/agent/CheckpointPanel";
+import Conversation from "@/components/agent/Conversation";
+import Files from "@/components/agent/Files";
+import Receipts from "@/components/agent/Receipts";
 import CapsuleView from "@/components/CapsuleView";
 import { Pill, stateOf } from "@/components/Status";
 import Strand from "@/components/Strand";
 import { usePoll } from "@/components/usePoll";
-import {
-  api,
-  bytes,
-  money,
-  parentOf,
-  shortModel,
-  spent,
-  streamEvents,
-  unpriced,
-  when,
-  type CapsuleEvent,
-  type Checkpoint,
-  type Message,
-} from "@/lib/api";
-import { useT } from "@/lib/i18n";
-import { describe } from "@/lib/describe";
+import { api, bytes, parentOf, shortModel, spent, streamEvents, type CapsuleEvent } from "@/lib/api";
 import { currentModel, modelOrder } from "@/lib/history";
+import { useT } from "@/lib/i18n";
+import { takeNote } from "@/lib/session";
 
-type Tab = "activity" | "conversation" | "branches" | "receipts";
+const TABS = ["activity", "files", "conversation", "branches", "record"] as const;
+type Tab = (typeof TABS)[number];
 
-export default function CapsulePage() {
+export default function AgentPage() {
   const t = useT();
   const { name } = useParams<{ name: string }>();
   const router = useRouter();
@@ -37,6 +32,7 @@ export default function CapsulePage() {
   const [meta] = usePoll(api.meta, 60000);
   const [events, setEvents] = useState<CapsuleEvent[]>([]);
   const [tab, setTab] = useState<Tab>("activity");
+  const [file, setFile] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ text: string; ok?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -45,6 +41,9 @@ export default function CapsulePage() {
   useEffect(() => {
     setEvents([]);
     setSelected(null);
+    setFile(null);
+    const note = takeNote(cname);
+    setMsg(note ? { text: note } : null);
     return streamEvents(
       cname,
       -1,
@@ -56,7 +55,7 @@ export default function CapsulePage() {
     );
   }, [cname, reloadDetail, reloadCps]);
 
-  // "Run started." and "Pause requested." are out of date once the run has ended
+  // "Pause requested." is out of date once the run has ended
   const last = events[events.length - 1];
   const ended = last?.type === "run_ended" ? last.seq : -1;
   useEffect(() => {
@@ -64,50 +63,106 @@ export default function CapsulePage() {
   }, [ended]);
 
   const models = useMemo(() => modelOrder(events), [events]);
+  const branches = useMemo(() => (all ?? []).filter((c) => parentOf(c, all ?? [])?.name === cname), [all, cname]);
 
-  const branches = useMemo(
-    () => (all ?? []).filter((c) => parentOf(c, all ?? [])?.name === cname),
-    [all, cname],
-  );
-
-  async function act(label: string, fn: () => Promise<unknown>) {
+  async function act(done: string | null, fn: () => Promise<unknown>) {
     setBusy(true);
     setMsg(null);
     try {
       await fn();
-      setMsg({ text: label, ok: true });
+      if (done) setMsg({ text: done, ok: true });
       reloadDetail();
       reloadCps();
+      return true;
     } catch (e) {
       setMsg({ text: e instanceof Error ? e.message : String(e) });
+      return false;
     } finally {
       setBusy(false);
     }
   }
 
-  if (detailErr && !detail) {
+  if (detailErr && !detail)
     return (
-      <p className="notice">
-        {detailErr.includes("no capsule") ? t("There is no agent called “{name}”.", { name: cname }) : t(detailErr)}{" "}
-        <Link href="/">{t("Back to all agents")}</Link>
-      </p>
+      <div className="lost">
+        <h1>{detailErr.includes("no capsule") ? t("There is no agent called “{name}”.", { name: cname }) : t(detailErr)}</h1>
+        <Link className="btn" href="/">{t("Back to all agents")}</Link>
+      </div>
     );
-  }
   if (!detail) return <p className="empty">{t("Loading…")}</p>;
 
-  const running = detail.running;
+  const state = stateOf(detail);
+  const locked = busy || detail.running || !!detail.waiting;
   const cp = cps?.find((c) => c.id === selected) ?? null;
+  const offered = meta?.models ?? [];
   const sandboxes = meta?.mode === "hosted" ? ["docker"] : ["docker", "e2b", "unsafe-local"];
+  const colour = `model m${Math.max(0, models.indexOf(detail.model)) % 3}`;
+  const check = detail.task.acceptance?.command;
+  const from = detail.parent && parentOf(detail, all ?? []);
+  const label: Record<Tab, string> = {
+    activity: t("Activity"), files: t("Files"), conversation: t("Conversation"),
+    branches: branches.length ? `${t("Branches")} ${branches.length}` : t("Branches"), record: t("Record"),
+  };
 
   return (
-    <>
-      <header className="cap-head">
-        <div className="cap-text">
+    <div className="agent">
+      <header className="agent-head">
+        <div>
+          <p className="agent-state"><Pill c={detail} /><Standing state={state} waiting={detail.waiting} events={events} notice={detail.notice} /></p>
           <h1>{detail.name}</h1>
-          <p className="goal">{detail.task.goal}</p>
-          <dl className="facts">
-            <div><dt>{t("State")}</dt><dd><Pill c={detail} /></dd></div>
-            <div><dt>{t("Model")}</dt><dd><i className={`model m${Math.max(0, models.indexOf(detail.model)) % 3}`} />{t(shortModel(detail.model))}</dd></div>
+        </div>
+        <Actions c={detail} busy={busy} offered={offered} sandboxes={sandboxes} sandbox={sandbox} setSandbox={setSandbox}
+          onRun={() => act(null, () => api.run(cname, sandbox))}
+          onPause={() => act(detail.waiting ? t("Taken out of the line.") : t("Pause requested. The agent stops after its current step."), () => api.pause(cname))}
+          onSwitch={(m) => act(t("Handed over to {m}. Resume to continue.", { m: t(shortModel(m)) }), () => api.switchModel(cname, m))}
+          onDelete={() => act(null, () => api.remove(cname)).then((ok) => ok && router.push("/"))} />
+      </header>
+      {msg && <p className={`notice ${msg.ok ? "ok" : ""}`} role="status">{t(msg.text)}</p>}
+
+      <div className="history slab">
+        <Strand checkpoints={cps ?? []} head={detail.head} running={detail.running} branches={branches} events={events} models={models}
+          selected={selected} onSelect={(id) => setSelected(id === selected ? null : id)} />
+        {cp ? (
+          <CheckpointPanel key={cp.id} cp={cp} isHead={cp.id === detail.head} disabled={locked} offered={offered} current={detail.model}
+            onClose={() => setSelected(null)}
+            onRestore={() => act(t("Moved back to step {n}. Resume to continue from there.", { n: Number(cp.id.replace(/\D/g, "")) }), () => api.restore(cname, cp.id)).then((ok) => ok && setSelected(null))}
+            onFork={(ms) => act(null, () => api.fork(cname, cp.id, ms, sandbox)).then((ok) => { if (ok) { setSelected(null); setTab("branches"); } })} />
+        ) : !!cps?.length && <p className="history-hint">{t("Each square is a saved step. Pick one to go back to it or split from it.")}</p>}
+      </div>
+
+      <div className="agent-body">
+        <section className="work">
+          <div className="tabs" role="tablist" onKeyDown={(e) => {
+            const go = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+            if (!go) return;
+            const next = TABS[(TABS.indexOf(tab) + go + TABS.length) % TABS.length];
+            setTab(next);
+            document.getElementById(`tab-${next}`)?.focus();
+          }}>
+            {TABS.map((id) => (
+              <button key={id} id={`tab-${id}`} type="button" role="tab" aria-selected={tab === id} aria-controls="tab-panel"
+                tabIndex={tab === id ? 0 : -1} onClick={() => setTab(id)}>{label[id]}</button>
+            ))}
+          </div>
+          <div className="panel" id="tab-panel" role="tabpanel" aria-labelledby={`tab-${tab}`}>
+            {tab === "activity" && <Activity events={events} models={models} running={detail.running} onFile={(p) => { setFile(p); setTab("files"); }} />}
+            {tab === "files" && <Files name={cname} open={file} onOpen={setFile} />}
+            {tab === "conversation" && <Conversation name={cname} />}
+            {tab === "branches" && <Branches name={cname} count={branches.length} disabled={locked}
+              onAdopt={(b) => act(t("Adopted {b}.", { b }), () => api.promote(cname, b))} />}
+            {tab === "record" && <Receipts name={cname} />}
+          </div>
+        </section>
+
+        <aside className="about">
+          <CapsuleView events={events} state={state} cap={Math.max(0, models.indexOf(currentModel(events) ?? detail.model))} />
+          <div className="about-job">
+            <h2>{t("The job")}</h2>
+            <p>{detail.task.goal}</p>
+          </div>
+          <dl>
+            <div><dt>{t("Model")}</dt><dd><i className={colour} />{t(shortModel(detail.model))}</dd></div>
+            {check && <div><dt>{t("Success check")}</dt><dd><code>{check}</code></dd></div>}
             <div><dt>{t("Spent")}</dt><dd>{t(spent(detail.model, detail.usage))}</dd></div>
             <div><dt>{t("Tokens")}</dt><dd>{(detail.usage.input_tokens + detail.usage.output_tokens).toLocaleString()}</dd></div>
             <div><dt>{t("Sandbox time")}</dt><dd>{t("{n} s", { n: detail.usage.sandbox_seconds.toFixed(1) })}</dd></div>
@@ -115,296 +170,31 @@ export default function CapsulePage() {
             {detail.parent && (
               <div>
                 <dt>{t("Branched from")}</dt>
-                <dd>{parentOf(detail, all ?? [])?.name ?? t("another agent")}, {detail.parent.checkpoint}</dd>
+                <dd>{from ? <Link href={`/c/${encodeURIComponent(from.name)}`}>{from.name}</Link> : t("another agent")}</dd>
               </div>
             )}
           </dl>
-        <div className="actions">
-          {detail.waiting ? (
-            <>
-              <span className="hint">{detail.waiting === 1 ? t("Next in line.") : t("Number {n} in line.", { n: detail.waiting })}</span>
-              <button className="btn" disabled={busy} onClick={() => act(t("Taken out of the line."), () => api.pause(cname))}>
-                {t("Don’t run")}
-              </button>
-            </>
-          ) : running ? (
-            <button className="btn" disabled={busy} onClick={() => act(t("Pause requested. The agent stops after its current step."), () => api.pause(cname))}>
-              {t("Pause")}
-            </button>
-          ) : (
-            <>
-              {sandboxes.length > 1 && <label className="field inline">
-                <span className="hint">{t("Sandbox")}</span>
-                <select value={sandbox} onChange={(e) => setSandbox(e.target.value)} aria-label={t("Sandbox")}>
-                  {sandboxes.map((s) => <option key={s}>{s}</option>)}
-                </select>
-              </label>}
-              <button className="btn primary" disabled={busy || detail.status === "completed"}
-                title={detail.status === "completed" ? t("This agent is done. Restore an earlier checkpoint to run it again.") : undefined}
-                onClick={() => act(t("Run started."), () => api.run(cname, sandbox))}>
-                {detail.status === "created" ? t("Start") : t("Resume")}
-              </button>
-            </>
-          )}
-          <SwitchModel disabled={busy || running} current={detail.model} offered={meta?.models ?? []}
-            onSwitch={(m) => act(t("Handed over to {m}. Resume to continue.", { m: t(shortModel(m)) }), () => api.switchModel(cname, m))} />
-          {!running && (
-            <button className="btn" disabled={busy} onClick={() => {
-              if (confirm(t("Delete {name} and all its files? This can’t be undone.", { name: cname })))
-                api.remove(cname).then(() => router.push("/"), (e) => setMsg({ text: String(e.message ?? e) }));
-            }}>
-              {t("Delete")}
-            </button>
-          )}
-        </div>
-        </div>
-        <CapsuleView events={events} state={stateOf(detail)} cap={Math.max(0, models.indexOf(currentModel(events) ?? detail.model))} />
-      </header>
-      {msg && <p className={`notice ${msg.ok ? "ok" : ""}`} role="status">{t(msg.text)}</p>}
-
-      {!msg && detail.notice && <p className="notice" role="status">{t(detail.notice)}</p>}
-
-      <Strand checkpoints={cps ?? []} head={detail.head} running={running} branches={branches} events={events} models={models}
-        selected={selected} onSelect={(id) => setSelected(id === selected ? null : id)} />
-
-      {cp && (
-        <CheckpointPanel cp={cp} isHead={cp.id === detail.head} disabled={busy || running} offered={meta?.models ?? []}
-          current={detail.model}
-          onRestore={() => act(t("Moved back to {id}. Resume to continue from there.", { id: cp.id }), () => api.restore(cname, cp.id))}
-          onFork={(models) => act(t(models.length > 1 ? "Started {n} branches from {id}." : "Started {n} branch from {id}.", { n: models.length, id: cp.id }),
-            () => api.fork(cname, cp.id, models, sandbox))} />
-      )}
-
-      <div className="tabs" role="tablist">
-        {(["activity", "conversation", "branches", "receipts"] as Tab[]).map((id) => (
-          <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
-            {id === "activity" ? t("Activity") : id === "conversation" ? t("Conversation") : id === "branches" ? `${t("Branches")}${branches.length ? ` (${branches.length})` : ""}` : t("Receipts")}
-          </button>
-        ))}
+        </aside>
       </div>
-      <section className="panel" role="tabpanel">
-        {tab === "activity" && <Activity events={events} models={models} />}
-        {tab === "conversation" && <Conversation name={cname} />}
-        {tab === "branches" && <Branches name={cname} count={branches.length}
-          onPromote={(b) => act(t("Adopted {b}.", { b }), () => api.promote(cname, b))} disabled={busy || running} />}
-        {tab === "receipts" && <Receipts name={cname} />}
-      </section>
-    </>
+    </div>
   );
 }
 
-function SwitchModel({ current, offered, disabled, onSwitch }: {
-  current: string; offered: string[]; disabled: boolean; onSwitch: (m: string) => void;
+/** One sentence on where things stand and what to do about it. */
+function Standing({ state, waiting, events, notice }: {
+  state: string; waiting?: number | null; events: CapsuleEvent[]; notice?: string | null;
 }) {
   const t = useT();
-  const [open, setOpen] = useState(false);
-  const [m, setM] = useState("");
-  if (!open) return <button className="btn" disabled={disabled} onClick={() => setOpen(true)}>{t("Switch model")}</button>;
-  const choices = offered.filter((o) => o !== current);
-  return (
-    <form className="actions" onSubmit={(e) => { e.preventDefault(); if (m) { onSwitch(m); setOpen(false); } }}>
-      {choices.length ? (
-        <select value={m} onChange={(e) => setM(e.target.value)} aria-label={t("New model")}>
-          <option value="">{t("Choose a model")}</option>
-          {choices.map((o) => <option key={o}>{o}</option>)}
-        </select>
-      ) : (
-        <input aria-label={t("New model")} placeholder="openai/gpt-5" value={m} onChange={(e) => setM(e.target.value)} />
-      )}
-      <button className="btn primary" disabled={!m}>{t("Switch")}</button>
-      <button type="button" className="btn" onClick={() => setOpen(false)}>{t("Cancel")}</button>
-    </form>
-  );
-}
-
-function CheckpointPanel({ cp, isHead, disabled, offered, current, onRestore, onFork }: {
-  cp: Checkpoint; isHead: boolean; disabled: boolean; offered: string[]; current: string;
-  onRestore: () => void; onFork: (models: string[]) => void;
-}) {
-  const t = useT();
-  const [models, setModels] = useState(current);
-  return (
-    <div className="cp-panel">
-      <div>
-        <h3>{cp.id}{isHead ? t(" (current)") : ""}</h3>
-        <p>
-          {t(unpriced(cp.model, cp.usage.cost_usd, cp.usage.input_tokens)
-            ? "Saved {when} by {m}. {n} messages so far. Files at commit"
-            : "Saved {when} by {m}. {n} messages so far, {usd} spent. Files at commit",
-          { when: t(when(cp.created_at)), m: t(shortModel(cp.model)), n: cp.transcript_len, usd: money(cp.usage.cost_usd) })}{" "}
-          <code>{cp.workspace_commit.slice(0, 10)}</code>
-        </p>
-      </div>
-      <div className="row">
-        {!isHead && <button className="btn" disabled={disabled} onClick={onRestore}>{t("Restore here")}</button>}
-        <input aria-label={t("Models for the branches, comma separated")} value={models}
-          onChange={(e) => setModels(e.target.value)} size={28}
-          list="offered-models" placeholder="model-a, model-b" />
-        <datalist id="offered-models">{offered.map((o) => <option key={o} value={o} />)}</datalist>
-        <button className="btn primary" disabled={disabled || !models.trim()}
-          onClick={() => onFork(models.split(",").map((s) => s.trim()).filter(Boolean))}>
-          {t("Fork from here")}
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function Activity({ events, models }: { events: CapsuleEvent[]; models: string[] }) {
-  const t = useT();
-  const lines = events
-    .map((e) => ({ e, l: describe(e, t) }))
-    .filter((x) => x.l !== null)
-    .reverse();
-  if (!lines.length) return <p className="empty">{t("Nothing has happened yet. Start the agent to see its work here as it happens.")}</p>;
-  return (
-    <ol className="feed" reversed>
-      {lines.map(({ e, l }) => (
-        <li key={e.seq} className={`${l!.tone ?? ""} ${e.type}`}>
-          <span className="t">{new Date(e.ts.replace(/(\.\d{3})\d*Z$/, "$1Z")).toLocaleTimeString([], { hour12: false })}</span>
-          <code className="h" title={t("Entry hash {h}", { h: e.hash })}>{e.hash.replace(/^sha256:/, "").slice(0, 10)}</code>
-          <span className="what">
-            <strong>
-              {e.type === "model_call" && <i className={`model m${Math.max(0, models.indexOf(e.data.model)) % 3}`} />}
-              {l!.title}
-            </strong>
-            {l!.detail && <span className="detail">{l!.detail}</span>}
-            {l!.code && <pre tabIndex={0}>{l!.code}</pre>}
-          </span>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
-function Conversation({ name }: { name: string }) {
-  const t = useT();
-  const [msgs] = usePoll(() => api.transcript(name), 4000, [name]);
-  if (!msgs) return <p className="empty">{t("Loading…")}</p>;
-  const text = (m: Message) => m.content.map((c) => c.text ?? "").join("");
-  return (
-    <div>
-      {msgs.map((m, i) => (
-        <div key={i} className={`msg ${m.role}`}>
-          <div className="who">
-            {m.role === "assistant" ? t(shortModel(m.model ?? "agent")) : m.role === "tool" ? t("Tool result") : m.role === "system" ? t("Instructions") : t("Task")}
-            {m.ts && <span> {t(when(m.ts))}</span>}
-          </div>
-          {text(m) && <pre>{text(m)}</pre>}
-          {m.tool_calls?.map((c) => (
-            <pre key={c.id} className="call">{c.name}({JSON.stringify(c.arguments, null, 1)})</pre>
-          ))}
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function Branches({ name, count, onPromote, disabled }: {
-  name: string; count: number; onPromote: (b: string) => void; disabled: boolean;
-}) {
-  const t = useT();
-  const [rows] = usePoll(() => api.compare(name), 3000, [name, count]);
-  if (!rows) return <p className="empty">{t("Loading…")}</p>;
-  if (!rows.length)
-    return <p className="empty">{t("No branches yet. Pick a checkpoint on the history line and fork from it to try several models on the same state.")}</p>;
-  return (
-    <div className="scroll-x">
-    <table className="grid">
-      <thead>
-        <tr>
-          <th>{t("Branch")}</th><th>{t("Model")}</th><th>{t("Success check")}</th>
-          <th className="num">{t("Steps")}</th><th className="num">{t("Tokens")}</th><th className="num">{t("Cost")}</th>
-          <th className="num">{t("Time")}</th><th>{t("Changes")}</th><th />
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((r, i) => (
-          <tr key={r.name} className={i === 0 && r.passed ? "best" : ""}>
-            <td><Link href={`/c/${encodeURIComponent(r.name)}`}>{r.name}</Link></td>
-            <td>{t(shortModel(r.model))}</td>
-            <td>{r.passed === null ? t("Not run") : r.passed ? t("Passed") : t("Failed")}</td>
-            <td className="num">{r.steps}</td>
-            <td className="num">{r.tokens.toLocaleString()}</td>
-            <td className="num">{unpriced(r.model, r.cost_usd, r.tokens) ? t("Unknown") : money(r.cost_usd)}</td>
-            <td className="num">{t("{n} s", { n: r.wall_s.toFixed(1) })}</td>
-            <td>{t("{n} files, +{a} −{b}", { n: r.files_changed, a: r.insertions, b: r.deletions })}</td>
-            <td>{r.status === "completed" && <button className="btn" disabled={disabled} onClick={() => onPromote(r.name)}>{t("Adopt")}</button>}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-    </div>
-  );
-}
-
-function Receipts({ name }: { name: string }) {
-  const t = useT();
-  const [res, setRes] = useState<Awaited<ReturnType<typeof api.verify>> | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  async function check(onchain: boolean) {
-    setBusy(true);
-    setErr(null);
-    try {
-      setRes(await api.verify(name, onchain));
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-  useEffect(() => {
-    check(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [name]);
-
-  return (
-    <div className="split">
-      <div>
-        <h3>{t("Is the record intact?")}</h3>
-        <p className="note">
-          {t("Every action is chained to the one before it by a hash. Changing, removing or reordering anything breaks the chain.")}
-        </p>
-        {res && (
-          <p className={`notice ${res.ok ? "ok" : ""}`}>
-            {res.ok ? t("Intact: all {n} log entries and every checkpoint match.", { n: res.events }) : res.problems.join(" ")}
-          </p>
-        )}
-        {err && <p className="notice">{t(err)}</p>}
-        <div className="actions">
-          <button className="btn" disabled={busy} onClick={() => check(false)}>{t("Check again")}</button>
-          <button className="btn" disabled={busy || !res?.anchors.length} onClick={() => check(true)}>
-            {t("Check on-chain receipts")}
-          </button>
-        </div>
-      </div>
-      <div>
-        <h3>{t("On-chain receipts")}</h3>
-        {!res?.anchors.length ? (
-          <p className="note">
-            {t("None yet. Publish a checkpoint with")} <code>capsoryn anchor {name}</code>{t(". A receipt proves the record hasn’t changed since; it doesn’t prove the agent’s work is correct.")}
-          </p>
-        ) : (
-          <table className="grid">
-            <thead><tr><th>{t("Checkpoint")}</th><th>{t("Network")}</th><th>{t("Block")}</th><th>{t("Result")}</th></tr></thead>
-            <tbody>
-              {res.anchors.map((a) => {
-                const c = res.onchain?.find((o) => o.tx_hash === a.tx_hash);
-                return (
-                  <tr key={a.tx_hash}>
-                    <td>{a.checkpoint}</td>
-                    <td>{a.network}</td>
-                    <td>{c?.explorer ? <a href={c.explorer} target="_blank" rel="noreferrer">{a.block}</a> : a.block}</td>
-                    <td>{c ? (c.ok ? t("Matches") : c.reason) : t("Not checked")}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
-      </div>
-    </div>
-  );
+  if (notice && state !== "running" && state !== "waiting") return <span>{t(notice)}</span>;
+  const end = [...events].reverse().find((e) => e.type === "run_ended");
+  const check = [...events].reverse().find((e) => e.type === "acceptance");
+  const reason = end?.data.reason ? t(String(end.data.reason)) : "";
+  const say =
+    state === "waiting" ? (waiting === 1 ? t("Next in line.") : t("Number {n} in line.", { n: waiting ?? 0 }))
+    : state === "interrupted" ? t("The run was cut off. Resume picks up at the last saved step.")
+    : state === "created" ? t("Ready to start.")
+    : state === "completed" ? (check?.data.passed ? t("The success check passed.") : t("The agent says the job is done."))
+    : state === "running" ? t("Every step is saved as it finishes.")
+    : reason;
+  return <span>{say}</span>;
 }

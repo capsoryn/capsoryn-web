@@ -18,6 +18,8 @@ for (const f of files) {
     if (ts.isCallExpression(n) && n.expression.getText() === "t" && n.arguments[0]) strings(n.arguments[0]);
     if (f.endsWith("history.ts") && ts.isCallExpression(n) && n.expression.getText() === "add" && n.arguments[1]) strings(n.arguments[1]);
     if (f.endsWith("Status.tsx") && ts.isPropertyAssignment(n)) strings(n.initializer);
+    // lists of examples and features, translated where they are shown
+    if (/(Composer|Fleet)\.tsx$/.test(f) && ts.isPropertyAssignment(n) && /^(label|goal|title|text)$/.test(n.name.text)) strings(n.initializer);
     ts.forEachChild(n, walk);
   };
   walk(src);
@@ -25,6 +27,9 @@ for (const f of files) {
 const holes = (s) => (s.match(/\{\w+\}/g) ?? []).sort().join();
 const bad = [...used].filter((s) => !zh.has(s)).map((s) => `no Chinese: ${s}`)
   .concat([...zh].filter(([en, t]) => holes(en) !== holes(t)).map(([en]) => `placeholders differ: ${en}`));
+// shown through a helper rather than t("…")
+const indirect = new Set(["scripted model", "just now", "Unknown", "agent", "New agent"]);
+bad.push(...[...zh.keys()].filter((en) => !used.has(en) && !indirect.has(en)).map((en) => `not used any more: ${en}`));
 bad.forEach((b) => console.log(b));
 console.log(`${used.size} phrases checked, ${bad.length} problems`);
 process.exit(bad.length ? 1 : 0);

@@ -1,14 +1,16 @@
 "use client";
 import { PrivyProvider, usePrivy } from "@privy-io/react-auth";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api } from "@/lib/api";
+import { api, type Me, type Meta } from "@/lib/api";
 import { useLang, useT } from "@/lib/i18n";
+import { SIGN_IN } from "@/lib/session";
+import { AccountMenu } from "./Account";
 
 /**
  * Sign in with email or a wallet through Privy, then swap Privy's token for our own session
  * cookie. Loaded only on a hosted server, so a local dashboard never contacts Privy.
  */
-export default function PrivySignIn({ appId, signedIn }: { appId: string; signedIn: boolean }) {
+export default function PrivySignIn({ appId, signedIn, me, meta }: { appId: string; signedIn: boolean; me: Me | null; meta: Meta }) {
   const { t } = useLang();
   return (
     <PrivyProvider
@@ -20,12 +22,12 @@ export default function PrivySignIn({ appId, signedIn }: { appId: string; signed
         embeddedWallets: { ethereum: { createOnLogin: "off" } },
       }}
     >
-      <Box signedIn={signedIn} />
+      <Box signedIn={signedIn} me={me} meta={meta} />
     </PrivyProvider>
   );
 }
 
-function Box({ signedIn }: { signedIn: boolean }) {
+function Box({ signedIn, me, meta }: { signedIn: boolean; me: Me | null; meta: Meta }) {
   const t = useT();
   const { ready, authenticated, user, login, logout, getAccessToken } = usePrivy();
   const [err, setErr] = useState<string | null>(null);
@@ -53,6 +55,20 @@ function Box({ signedIn }: { signedIn: boolean }) {
     }
   }, [ready, authenticated, signedIn, exchange]);
 
+  // a page can ask for this before Privy has finished loading; open the window as soon as it can
+  const [asked, setAsked] = useState(false);
+  useEffect(() => {
+    const ask = () => setAsked(true);
+    window.addEventListener(SIGN_IN, ask);
+    return () => window.removeEventListener(SIGN_IN, ask);
+  }, []);
+  useEffect(() => {
+    if (!asked || !ready || signedIn) return;
+    setAsked(false);
+    if (authenticated) void exchange();
+    else login();
+  }, [asked, ready, signedIn, authenticated, exchange, login]);
+
   async function signOut() {
     setBusy(true);
     // our session first: it is the one that can run agents
@@ -64,19 +80,14 @@ function Box({ signedIn }: { signedIn: boolean }) {
   if (signedIn) {
     const w = user?.wallet?.address;
     const who = user?.email?.address ?? (w ? `${w.slice(0, 6)}…${w.slice(-4)}` : null);
-    return (
-      <>
-        {who && <div className="who">{t("Signed in as")} {who}</div>}
-        <button className="btn" disabled={busy} onClick={signOut}>{t("Sign out")}</button>
-      </>
-    );
+    return <AccountMenu who={who ?? t("Signed in")} me={me} meta={meta} busy={busy} onSignOut={signOut} />;
   }
   return (
-    <>
-      <button className="btn primary" disabled={!ready || busy} onClick={() => (authenticated ? exchange() : login())}>
-        {busy ? t("Signing in…") : t("Sign in")}
+    <div className="top-sign">
+      <button type="button" className="btn small" disabled={busy || asked} onClick={() => setAsked(true)}>
+        {busy || asked ? t("Signing in…") : t("Sign in")}
       </button>
-      {err && <p className="notice">{t(err)}</p>}
-    </>
+      {err && <p className="top-err" role="alert">{t(err)}</p>}
+    </div>
   );
 }
