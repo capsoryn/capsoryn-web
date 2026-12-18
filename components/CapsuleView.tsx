@@ -14,8 +14,8 @@ const PLAYS: Record<string, [Scene, number]> = {
 const FRESH_MS = 8000;
 
 /**
- * The agent as a container: the blue body is its work, the yellow module its model. It stirs while the agent
- * runs, bursts when a run is interrupted and closes again when the agent is back.
+ * The agent as a machine: its blocks are the saved work, the light in its core is the model. It works while the
+ * agent runs, goes dark and comes apart when a run is interrupted, and closes again when the agent is back.
  */
 export default function CapsuleView({ events, state, cap }: { events: CapsuleEvent[]; state: string; cap: number }) {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -72,7 +72,7 @@ export default function CapsuleView({ events, state, cap }: { events: CapsuleEve
     if (view !== "live") return;
     if (scene !== "switch") stage.current?.setCap(cap);
     else stage.current?.setCap(cap + 2); // the swap ends on the next colour, which is the new model's
-    stage.current?.set(scene);
+    stage.current?.set(scene, "panel");
   }, [scene, view, cap]);
 
   // keep drawing while something is going on; otherwise come to rest

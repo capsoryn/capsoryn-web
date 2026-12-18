@@ -1,23 +1,33 @@
-/* The look of capsoryn.xyz. Cobalt is the agent's work; the cap colours are its models. */
+/* The look of capsoryn.xyz: graphite for everything, ember for what is live, one shade of heat per model. */
 :root {
-  --ground: #0a0a0c;
-  --raised: #131317;
-  --raised-2: #1c1c22;
-  --text: #f3f2ec;
-  --text-2: #a9aab3;
-  --text-3: #8a8b96;
-  --line: #2a2a32;
-  --edge: #4a4a55;
-  --work: #2f57ff;
-  --work-soft: #8fa5ff;
-  --ink: #0a0a0c;
-  --pass: #46d08d;
-  --fail: #ff6a55;
-  --m0: #ffc42e;
-  --m1: #eef1f6;
-  --m2: #b39bff;
+  --ground: #0b0a09;
+  --raised: #131110;
+  --raised-2: #1f1c19;
+  --text: #f3eee7;
+  --text-2: #aca59c;
+  --text-3: #918980;
+  --line: #2a2622;
+  --edge: #463f39;
+  --accent: #ff6b1a;
+  --accent-soft: #ffa877;
+  --hot: #ffe6cf;
+  --ink: #0b0a09;
+  --pass: #93cfa8;
+  --fail: #ff5263;
 
-  --display: var(--font-display), system-ui, sans-serif;
+  /* what the 3D machine is made of */
+  --glow: #ff6420;
+  --glow-2: #ffe2c4;
+  --metal: #3d3936;
+  --floor: #54443a;
+  --key: #ffeee0;
+  --rim: #ffc39a;
+  --glow-3: #a89c90;
+  --m0: #ff6b1a;
+  --m1: #ffe6cf;
+  --m2: #9a9088;
+
+  --display: var(--font-sans), system-ui, sans-serif;
   --body: var(--font-sans), system-ui, sans-serif;
   --code: var(--font-jetbrains), ui-monospace, monospace;
 
@@ -51,8 +61,8 @@ h1,
 h2,
 h3 {
   font-family: var(--display);
-  font-weight: 500;
-  letter-spacing: -0.035em;
+  font-weight: 400;
+  letter-spacing: -0.045em;
   line-height: 1.04;
   margin: 0;
   text-wrap: balance;
@@ -82,7 +92,7 @@ code,
 }
 
 :focus-visible {
-  outline: 2px solid var(--work-soft);
+  outline: 2px solid var(--accent-soft);
   outline-offset: 3px;
 }
 
@@ -93,6 +103,7 @@ code,
 .pill,
 .tabs button,
 .rail-new,
+.rail-links,
 .rail-head,
 .facts dt,
 .grid th {
@@ -124,6 +135,8 @@ code,
 }
 
 .rail {
+  display: flex;
+  flex-direction: column;
   border-right: 1px solid var(--line);
   padding: 24px 12px;
   position: sticky;
@@ -188,7 +201,7 @@ code,
 }
 
 .rail-item a[aria-current="page"] .nm {
-  color: #fff;
+  color: var(--text);
 }
 
 .rail-item .nm {
@@ -237,8 +250,8 @@ main {
   background: var(--edge);
 }
 .dot.running {
-  background: var(--work-soft);
-  box-shadow: 0 0 0 4px rgb(47 87 255 / 0.35);
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 4px rgb(255 107 26 / 0.3);
 }
 .dot.completed {
   background: var(--pass);
@@ -259,8 +272,8 @@ main {
   white-space: nowrap;
 }
 .pill.running {
-  background: var(--work);
-  color: #fff;
+  background: var(--accent);
+  color: var(--ink);
 }
 .pill.completed {
   background: var(--pass);
@@ -305,7 +318,7 @@ main {
 .goal {
   margin: 16px 0 0;
   max-width: 56ch;
-  color: #cfd0d8;
+  color: #cdc6bd;
   font-size: var(--t-lg);
   line-height: 1.45;
 }
@@ -358,7 +371,7 @@ main {
 .cap-view {
   position: relative;
   height: 320px;
-  background: radial-gradient(ellipse 50% 50% at 50% 50%, #1b2350 0%, transparent 100%);
+  background: none;
 }
 
 .cap-view canvas,
@@ -375,6 +388,7 @@ main {
 }
 
 .cap-view canvas {
+  mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, #000 62%, transparent 100%);
   opacity: 0;
 }
 
@@ -403,14 +417,14 @@ main {
 }
 
 .btn.primary {
-  background: var(--work);
-  border-color: var(--work);
-  color: #fff;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--ink);
 }
 
 .btn.primary:hover:not(:disabled) {
-  background: #4a6dff;
-  border-color: #4a6dff;
+  background: #ff8238;
+  border-color: #ff8238;
 }
 
 .btn:disabled {
@@ -453,7 +467,7 @@ select {
   appearance: none;
   padding-right: 38px;
   text-overflow: ellipsis;
-  background: var(--ground) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='7'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23f3f2ec' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 14px center;
+  background: var(--ground) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='7'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23f3eee7' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 14px center;
 }
 
 ::placeholder {
@@ -499,7 +513,7 @@ select {
 }
 
 .strand .line {
-  stroke: var(--work);
+  stroke: #7d4526;
   stroke-width: 5;
   fill: none;
 }
@@ -526,7 +540,7 @@ select {
   fill: var(--fail);
 }
 .strand .branch.running {
-  fill: var(--work-soft);
+  fill: var(--accent-soft);
 }
 
 .strand .blabel {
@@ -619,11 +633,11 @@ select {
   --c: var(--pass);
 }
 .strand .mark.move {
-  --c: var(--work-soft);
+  --c: var(--accent-soft);
 }
 
 .strand .live {
-  fill: var(--work-soft);
+  fill: var(--accent-soft);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -800,7 +814,7 @@ select {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font-family: var(--body);
-  color: #cfd0d8;
+  color: #cdc6bd;
 }
 
 .msg.tool pre,
@@ -864,7 +878,7 @@ table.grid {
 }
 
 .lede {
-  color: #cfd0d8;
+  color: #cdc6bd;
   max-width: 60ch;
   margin: 18px 0 0;
   font-size: var(--t-lg);
@@ -899,7 +913,33 @@ table.grid {
 .meter i {
   display: block;
   height: 100%;
-  background: var(--work);
+  background: var(--accent);
+}
+
+/* the way back to capsoryn.xyz: at the foot of the list, or beside the logo on small screens */
+.rail-links {
+  display: flex;
+  margin: auto 12px 0;
+  padding-top: 28px;
+}
+
+.rail-links a {
+  flex: 1;
+  padding: 10px 14px;
+  border: 1px solid var(--edge);
+  color: var(--text-2);
+  text-align: center;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.rail-links a + a {
+  border-left: 0;
+}
+
+.rail-links a:hover {
+  color: var(--ink);
+  background: var(--text);
 }
 
 .rail-foot .who {
@@ -951,7 +991,8 @@ table.grid {
     grid-template-rows: auto 1fr;
   }
   .rail {
-    position: static;
+    position: relative;
+    top: auto;
     height: auto;
     min-width: 0;
     border-right: 0;
@@ -960,6 +1001,16 @@ table.grid {
   }
   .brand {
     padding-bottom: 14px;
+  }
+  .rail-links {
+    position: absolute;
+    top: 16px;
+    right: 8px;
+    margin: 0 12px 0 0;
+    padding: 0;
+  }
+  .rail-links a {
+    padding: 7px 11px;
   }
   .rail-list {
     display: flex;
@@ -995,5 +1046,11 @@ table.grid {
   }
   .feed .what {
     grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 350px) {
+  .rail-links a {
+    padding: 7px 6px;
   }
 }

@@ -13,7 +13,7 @@ export default function PrivySignIn({ appId, signedIn }: { appId: string; signed
       appId={appId}
       config={{
         loginMethods: ["email", "wallet"],
-        appearance: { theme: "#131317", accentColor: "#8fa5ff", landingHeader: "Sign in to Capsoryn" },
+        appearance: { theme: "#131110", accentColor: "#ff8a4a", landingHeader: "Sign in to Capsoryn" },
         // signing in only proves who you are; nobody needs a new wallet for that
         embeddedWallets: { ethereum: { createOnLogin: "off" } },
       }}

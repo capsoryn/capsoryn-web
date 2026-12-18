@@ -48,12 +48,12 @@ export default function Rail() {
     <nav className="rail" aria-label="Capsules">
       <Link href="/" className="brand">
         <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true">
-          <path d="M12.00 0.50 17.43 3.63 7.47 9.38 2.04 6.25z" fill="#6f8cff" />
-          <path d="M2.04 17.75 12.00 23.50 12.00 17.23 7.47 14.62 7.47 9.38 2.04 6.25z" fill="#2f57ff" />
-          <path d="M12.00 23.50 21.96 17.75 21.96 11.48 12.00 17.23z" fill="#1b38b8" />
-          <path d="M17.98 3.95 21.96 6.25 12.00 12.00 8.02 9.70z" fill="#ffd978" />
-          <path d="M8.02 14.30 12.00 16.60 12.00 12.00 8.02 9.70z" fill="#ffc42e" />
-          <path d="M12.00 16.60 21.96 10.85 21.96 6.25 12.00 12.00z" fill="#d99a12" />
+          <path d="M12.00 0.50 17.43 3.63 7.47 9.38 2.04 6.25z" fill="#8b837a" />
+          <path d="M2.04 17.75 12.00 23.50 12.00 17.23 7.47 14.62 7.47 9.38 2.04 6.25z" fill="#57504a" />
+          <path d="M12.00 23.50 21.96 17.75 21.96 11.48 12.00 17.23z" fill="#36312d" />
+          <path d="M17.98 3.95 21.96 6.25 12.00 12.00 8.02 9.70z" fill="#ffb37f" />
+          <path d="M8.02 14.30 12.00 16.60 12.00 12.00 8.02 9.70z" fill="#ff6b1a" />
+          <path d="M12.00 16.60 21.96 10.85 21.96 6.25 12.00 12.00z" fill="#c4480a" />
         </svg>
         Capsoryn
       </Link>
@@ -119,6 +119,10 @@ export default function Rail() {
           {authErr && <p className="notice">{authErr}</p>}
         </div>
       )}
+      <div className="rail-links">
+        <a href="https://capsoryn.xyz/">Main site</a>
+        <a href="https://capsoryn.xyz/docs/">Docs</a>
+      </div>
     </nav>
   );
 }
