@@ -1,20 +1,20 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { api, money, shortModel, type CapsuleSummary } from "@/lib/api";
+import { api, money, parentOf, shortModel, type CapsuleSummary } from "@/lib/api";
 import { hasWallet, signInWithWallet } from "@/lib/wallet";
 import { Dot } from "./Status";
 import { usePoll } from "./usePoll";
 import { useState } from "react";
 
 function tree(list: CapsuleSummary[]) {
-  const byId = new Map(list.map((c) => [c.capsule_id, c]));
-  const roots = list.filter((c) => !c.parent || !byId.has(c.parent.capsule_id));
-  const kids = (id: string) => list.filter((c) => c.parent?.capsule_id === id);
+  const above = new Map(list.map((c) => [c.name, parentOf(c, list)?.name]));
+  const roots = list.filter((c) => !above.get(c.name));
+  const kids = (name: string) => list.filter((c) => above.get(c.name) === name);
   const out: { c: CapsuleSummary; depth: number }[] = [];
   const walk = (c: CapsuleSummary, depth: number) => {
     out.push({ c, depth });
-    kids(c.capsule_id).forEach((k) => walk(k, depth + 1));
+    kids(c.name).forEach((k) => walk(k, depth + 1));
   };
   roots.forEach((r) => walk(r, 0));
   return out;
@@ -57,7 +57,7 @@ export default function Rail() {
           tree(list).map(({ c, depth }) => {
             const href = `/c/${encodeURIComponent(c.name)}`;
             return (
-              <li key={c.capsule_id} className={`rail-item ${depth ? "child" : ""}`}>
+              <li key={c.name} className={`rail-item ${depth ? "child" : ""}`}>
                 <Link href={href} aria-current={path === href ? "page" : undefined}>
                   <span className="nm">
                     <Dot c={c} />

@@ -45,9 +45,18 @@ export default function Strand({
     o.observe(box.current);
     return () => o.disconnect();
   }, [any]);
+  // keep the newest part in view as the line grows, and show new branches where they start
+  const wide = useRef(0);
   useEffect(() => {
-    if (box.current) box.current.scrollLeft = box.current.scrollWidth;
-  }, [head, room]);
+    const el = box.current;
+    if (!el || el.scrollWidth === wide.current) return;
+    wide.current = el.scrollWidth;
+    el.scrollLeft = el.scrollWidth;
+  });
+  useEffect(() => {
+    const dot = box.current?.querySelector<SVGCircleElement>("circle.branch");
+    if (dot) box.current!.scrollLeft = Math.max(0, dot.cx.baseVal.value - 120);
+  }, [branches.length]);
 
   if (!any) return <p className="empty">No checkpoints yet. The first one is saved when the agent starts.</p>;
 
@@ -99,7 +108,7 @@ export default function Strand({
           const by = BRANCH_Y + i * BRANCH_ROW;
           const bx = from + 34;
           return (
-            <g key={b.capsule_id}>
+            <g key={b.name}>
               <path className="branch-line" d={`M${from},${Y + 38} L${from},${by - 10} Q${from},${by} ${from + 10},${by} L${bx},${by}`} />
               <circle cx={bx} cy={by} r={6} className={`branch ${stateOf(b)}`} />
               <Link href={`/c/${encodeURIComponent(b.name)}`}>

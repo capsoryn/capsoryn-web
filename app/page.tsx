@@ -103,7 +103,7 @@ export default function Home() {
           </thead>
           <tbody>
             {roots.map((c) => (
-              <tr key={c.capsule_id}>
+              <tr key={c.name}>
                 <td><Link href={`/c/${encodeURIComponent(c.name)}`}>{c.name}</Link></td>
                 <td><Pill c={c} /></td>
                 <td>{shortModel(c.model)}</td>

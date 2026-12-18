@@ -10,6 +10,7 @@ import {
   api,
   bytes,
   money,
+  parentOf,
   shortModel,
   spent,
   streamEvents,
@@ -62,8 +63,8 @@ export default function CapsulePage() {
   const models = useMemo(() => modelOrder(events), [events]);
 
   const branches = useMemo(
-    () => (all ?? []).filter((c) => detail && c.parent?.capsule_id === detail.capsule_id),
-    [all, detail],
+    () => (all ?? []).filter((c) => parentOf(c, all ?? [])?.name === cname),
+    [all, cname],
   );
 
   async function act(label: string, fn: () => Promise<unknown>) {
@@ -111,7 +112,7 @@ export default function CapsulePage() {
             {detail.parent && (
               <div>
                 <dt>Branched from</dt>
-                <dd>{(all ?? []).find((c) => c.capsule_id === detail.parent!.capsule_id)?.name ?? "another agent"}, {detail.parent.checkpoint}</dd>
+                <dd>{parentOf(detail, all ?? [])?.name ?? "another agent"}, {detail.parent.checkpoint}</dd>
               </div>
             )}
           </dl>

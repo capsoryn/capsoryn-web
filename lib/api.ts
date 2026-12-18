@@ -163,16 +163,42 @@ export const api = {
   signOut: () => post("/auth/logout", {}),
 };
 
+/**
+ * The agent `c` was branched from. Copies of a capsule keep its id, so when there are several,
+ * the branch belongs to the one it is named after (`demo.b1` to `demo`).
+ */
+export function parentOf<T extends CapsuleSummary>(c: CapsuleSummary, list: T[]): T | undefined {
+  const same = list.filter((p) => p.capsule_id === c.parent?.capsule_id && p.name !== c.name);
+  return same.find((p) => c.name.startsWith(p.name + ".")) ?? same[0];
+}
+
 export function streamEvents(
   name: string,
   after: number,
   onEvent: (e: CapsuleEvent) => void,
   onStatus: (s: { status: string; running: boolean }) => void,
 ): () => void {
-  const es = new EventSource(`/api/capsules/${enc(name)}/stream?after=${after}`);
-  es.addEventListener("ev", (m) => onEvent(JSON.parse((m as MessageEvent).data)));
-  es.addEventListener("status", (m) => onStatus(JSON.parse((m as MessageEvent).data)));
-  return () => es.close();
+  let es: EventSource;
+  let last = after;
+  let retry: ReturnType<typeof setTimeout>;
+  const connect = () => {
+    es = new EventSource(`/api/capsules/${enc(name)}/stream?after=${last}`);
+    es.addEventListener("ev", (m) => {
+      const e: CapsuleEvent = JSON.parse((m as MessageEvent).data);
+      last = Math.max(last, e.seq);
+      onEvent(e);
+    });
+    es.addEventListener("status", (m) => onStatus(JSON.parse((m as MessageEvent).data)));
+    // the browser gives up for good on an error reply (API restarting, agent away on another machine)
+    es.onerror = () => {
+      if (es.readyState === EventSource.CLOSED) retry = setTimeout(connect, 1500);
+    };
+  };
+  connect();
+  return () => {
+    clearTimeout(retry);
+    es.close();
+  };
 }
 
 export const money = (usd: number) =>
