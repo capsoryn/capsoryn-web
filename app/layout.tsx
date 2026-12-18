@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Instrument_Sans, JetBrains_Mono } from "next/font/google";
 import { cookies, headers } from "next/headers";
+import Footer from "@/components/Footer";
 import TopBar from "@/components/TopBar";
 import { LangProvider, type Lang } from "@/lib/i18n";
 import "./globals.css";
@@ -30,6 +31,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <LangProvider initial={lang}>
           <TopBar />
           <main>{children}</main>
+          <Footer />
         </LangProvider>
       </body>
     </html>

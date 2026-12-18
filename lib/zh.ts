@@ -7,6 +7,8 @@ export const ZH: Record<string, string> = {
   "Sign-in didn’t load. Reload the page to try again.": "登录组件没有加载出来。请刷新页面重试。",
   "Sign out": "退出登录",
   "Main site": "主站",
+  "Capsoryn on GitHub": "GitHub 上的 Capsoryn",
+  "Capsoryn on X": "X 上的 Capsoryn",
   "Docs": "文档",
   // sign-in
   "Sign in to Capsoryn": "登录 Capsoryn",

@@ -47,6 +47,9 @@
 
 html,
 body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
   margin: 0;
   background: var(--ground);
   color: var(--text);
@@ -109,6 +112,7 @@ code,
 .top > .top-lang,
 .top-menu,
 .menu-links a,
+.foot a,
 .settings span,
 .file header,
 .grid th {
@@ -201,6 +205,23 @@ button {
   border: 0;
   background: none;
   color: var(--text-2);
+}
+
+.foot {
+  display: flex;
+  gap: 26px;
+  padding: 14px var(--gut);
+  border-top: 1px solid var(--line);
+}
+
+.foot a {
+  padding: 10px 0;
+  color: var(--text-2);
+  text-decoration: none;
+}
+
+.foot a:hover {
+  color: var(--text);
 }
 
 .top-more {
@@ -683,6 +704,7 @@ select {
 /* ------------------------------------------------------------------ start */
 
 main {
+  flex: 1 0 auto;
   padding: 0 var(--gut) 112px;
   overflow-x: clip; /* the machine may stand past the edge */
 }
