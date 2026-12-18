@@ -7,6 +7,9 @@ export default {
   poweredByHeader: false,
   // live event streams must not be buffered by gzip
   compress: false,
+  // NEXT_STANDALONE=1: a self-contained build to copy to a server
+  output: process.env.NEXT_STANDALONE ? "standalone" : undefined,
+  outputFileTracingRoot: import.meta.dirname ?? new URL(".", import.meta.url).pathname,
   async rewrites() {
     return [{ source: "/api/:path*", destination: `${api}/api/:path*` }];
   },

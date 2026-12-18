@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import Limits from "@/components/Limits";
 import { Pill } from "@/components/Status";
 import { usePoll } from "@/components/usePoll";
 import { api, shortModel, spent, when } from "@/lib/api";
@@ -10,6 +11,7 @@ export default function Home() {
   const router = useRouter();
   const [list] = usePoll(api.list, 3000);
   const [meta] = usePoll(api.meta, 60000);
+  const [me] = usePoll(api.me, 15000);
   const [name, setName] = useState("");
   const [goal, setGoal] = useState("");
   const [model, setModel] = useState("");
@@ -38,6 +40,8 @@ export default function Home() {
     }
   }
 
+  const hosted = meta?.mode === "hosted";
+  const signedOut = hosted && !me?.address;
   const roots = (list ?? []).filter((c) => !c.parent);
 
   return (
@@ -51,6 +55,8 @@ export default function Home() {
           </p>
         </div>
       </div>
+
+      {hosted && <Limits meta={meta} me={me} />}
 
       <form className="new-form" onSubmit={create} aria-label="Start a new agent">
         <label className="field">
@@ -70,7 +76,7 @@ export default function Home() {
           ) : (
             <input value={model} onChange={(e) => setModel(e.target.value)} placeholder="anthropic/claude-sonnet-5-5" />
           )}
-          <span className="hint">Leave empty to use the scripted test model.</span>
+          {!offered.length && <span className="hint">Leave empty to use the scripted test model.</span>}
         </label>
         <label className="field wide">
           What should the agent do?
@@ -83,7 +89,8 @@ export default function Home() {
             placeholder="python -m unittest" />
         </label>
         <div className="wide">
-          <button className="btn primary" disabled={busy}>Create agent</button>
+          <button className="btn primary" disabled={busy || signedOut}>Create agent</button>
+          {signedOut && <span className="hint"> Sign in first.</span>}
         </div>
         {err && <p className="notice wide">{err}</p>}
       </form>

@@ -23,6 +23,9 @@ export type CapsuleSummary = {
   goal: string;
   usage: Usage;
   anchors: number;
+  /** place in the queue of a hosted server, 1 is next; null when not waiting */
+  waiting?: number | null;
+  notice?: string | null;
 };
 
 export type CapsuleDetail = CapsuleSummary & {
@@ -98,12 +101,23 @@ export type Meta = {
   mode: "local" | "hosted";
   networks: Record<string, { chain_id: number; explorer: string | null; registry: string }>;
   models: string[];
+  privy_app_id?: string | null;
+  limits?: {
+    daily_usd: number | null;
+    spent_today_usd: number;
+    per_user_usd: number | null;
+    runs_per_day: number;
+    max_run_usd: number | null;
+    max_run_minutes: number;
+    max_agents: number;
+  } | null;
 };
 
 export type Me = {
   mode: "local" | "hosted";
   address: string | null;
   credits_usd?: number;
+  runs_today?: number;
   history?: { ts: string; delta_usd: number; kind: string; capsule: string | null; note: string | null }[];
 };
 
@@ -157,6 +171,8 @@ export const api = {
   fork: (n: string, checkpoint: string, models: string[], sandbox: string) =>
     post<{ branches: string[] }>(`/capsules/${enc(n)}/fork`, { checkpoint, models, run: true, sandbox }),
   promote: (n: string, branch: string) => post(`/capsules/${enc(n)}/promote`, { branch }),
+  remove: (n: string) => call(`/capsules/${enc(n)}`, { method: "DELETE" }),
+  privySignIn: (token: string) => post<{ address: string }>("/auth/privy", { token }),
   nonce: () => call<{ nonce: string; domain: string; chain_ids: number[] }>("/auth/nonce"),
   signIn: (message: string, signature: string) =>
     post<{ address: string }>("/auth/verify", { message, signature }),

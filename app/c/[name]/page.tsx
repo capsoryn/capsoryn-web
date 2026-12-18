@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import CapsuleView from "@/components/CapsuleView";
 import { Pill, stateOf } from "@/components/Status";
@@ -27,6 +27,7 @@ type Tab = "activity" | "conversation" | "branches" | "receipts";
 
 export default function CapsulePage() {
   const { name } = useParams<{ name: string }>();
+  const router = useRouter();
   const cname = decodeURIComponent(name);
   const [detail, detailErr, reloadDetail] = usePoll(() => api.detail(cname), 2500, [cname]);
   const [cps, , reloadCps] = usePoll(() => api.checkpoints(cname), 2500, [cname]);
@@ -117,18 +118,25 @@ export default function CapsulePage() {
             )}
           </dl>
         <div className="actions">
-          {running ? (
+          {detail.waiting ? (
+            <>
+              <span className="hint">{detail.waiting === 1 ? "Next in line." : `Number ${detail.waiting} in line.`}</span>
+              <button className="btn" disabled={busy} onClick={() => act("Taken out of the line.", () => api.pause(cname))}>
+                Don’t run
+              </button>
+            </>
+          ) : running ? (
             <button className="btn" disabled={busy} onClick={() => act("Pause requested. The agent stops after its current step.", () => api.pause(cname))}>
               Pause
             </button>
           ) : (
             <>
-              <label className="field inline">
+              {sandboxes.length > 1 && <label className="field inline">
                 <span className="hint">Sandbox</span>
                 <select value={sandbox} onChange={(e) => setSandbox(e.target.value)} aria-label="Sandbox">
                   {sandboxes.map((s) => <option key={s}>{s}</option>)}
                 </select>
-              </label>
+              </label>}
               <button className="btn primary" disabled={busy || detail.status === "completed"}
                 title={detail.status === "completed" ? "This agent is done. Restore an earlier checkpoint to run it again." : undefined}
                 onClick={() => act("Run started.", () => api.run(cname, sandbox))}>
@@ -138,11 +146,21 @@ export default function CapsulePage() {
           )}
           <SwitchModel disabled={busy || running} current={detail.model} offered={meta?.models ?? []}
             onSwitch={(m) => act(`Handed over to ${shortModel(m)}. Resume to continue.`, () => api.switchModel(cname, m))} />
+          {!running && (
+            <button className="btn" disabled={busy} onClick={() => {
+              if (confirm(`Delete ${cname} and all its files? This can’t be undone.`))
+                api.remove(cname).then(() => router.push("/"), (e) => setMsg({ text: String(e.message ?? e) }));
+            }}>
+              Delete
+            </button>
+          )}
         </div>
         </div>
         <CapsuleView events={events} state={stateOf(detail)} cap={Math.max(0, models.indexOf(currentModel(events) ?? detail.model))} />
       </header>
       {msg && <p className={`notice ${msg.ok ? "ok" : ""}`} role="status">{msg.text}</p>}
+
+      {!msg && detail.notice && <p className="notice" role="status">{detail.notice}</p>}
 
       <Strand checkpoints={cps ?? []} head={detail.head} running={running} branches={branches} events={events} models={models}
         selected={selected} onSelect={(id) => setSelected(id === selected ? null : id)} />

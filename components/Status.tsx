@@ -7,18 +7,20 @@ const LABEL: Record<string, string> = {
   completed: "Done",
   failed: "Failed",
   interrupted: "Interrupted",
+  waiting: "Waiting",
 };
 
-export function stateOf(c: Pick<CapsuleSummary, "status" | "running">) {
+export function stateOf(c: Pick<CapsuleSummary, "status" | "running" | "waiting">) {
+  if (c.waiting) return "waiting";
   // the capsule says it is running but no process holds it: the run was killed or crashed
   return c.running ? "running" : c.status === "running" ? "interrupted" : c.status;
 }
 
-export function Dot({ c }: { c: Pick<CapsuleSummary, "status" | "running"> }) {
+export function Dot({ c }: { c: Pick<CapsuleSummary, "status" | "running" | "waiting"> }) {
   return <span className={`dot ${stateOf(c)}`} aria-hidden />;
 }
 
-export function Pill({ c }: { c: Pick<CapsuleSummary, "status" | "running"> }) {
+export function Pill({ c }: { c: Pick<CapsuleSummary, "status" | "running" | "waiting"> }) {
   const s = stateOf(c);
   return <span className={`pill ${s}`}>{LABEL[s] ?? s}</span>;
 }

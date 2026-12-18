@@ -1,11 +1,15 @@
 "use client";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { api, money, parentOf, shortModel, type CapsuleSummary } from "@/lib/api";
 import { hasWallet, signInWithWallet } from "@/lib/wallet";
+import Contained from "./Contained";
 import { Dot } from "./Status";
 import { usePoll } from "./usePoll";
 import { useState } from "react";
+
+const PrivySignIn = dynamic(() => import("./PrivySignIn"), { ssr: false });
 
 function tree(list: CapsuleSummary[]) {
   const above = new Map(list.map((c) => [c.name, parentOf(c, list)?.name]));
@@ -24,8 +28,10 @@ export default function Rail() {
   const path = usePathname();
   const [list, listErr] = usePoll(api.list, 3000);
   const [me, , reloadMe] = usePoll(api.me, 15000);
+  const [meta] = usePoll(api.meta, 60000);
   const [authErr, setAuthErr] = useState<string | null>(null);
-  const needsLogin = listErr?.includes("sign in");
+  const needsLogin = !!listErr?.includes("sign in");
+  const privy = meta?.privy_app_id;
 
   async function login() {
     setAuthErr(null);
@@ -76,7 +82,15 @@ export default function Rail() {
           Can’t reach the Capsoryn API. Start it with <code>capsoryn serve</code>.
         </p>
       )}
-      {me?.mode === "hosted" && (
+      {privy && (needsLogin || me?.address) && (
+        <div className="rail-foot">
+          {needsLogin && <p style={{ marginTop: 0 }}>Sign in with your email or wallet to run agents.</p>}
+          <Contained fallback={<p className="notice">Sign-in didn’t load. Reload the page to try again.</p>}>
+            <PrivySignIn appId={privy} signedIn={!needsLogin} />
+          </Contained>
+        </div>
+      )}
+      {!privy && me?.mode === "hosted" && (
         <div className="rail-foot">
           {me.address ? (
             <>
@@ -91,7 +105,7 @@ export default function Rail() {
           ) : null}
         </div>
       )}
-      {needsLogin && (
+      {needsLogin && meta && !privy && (
         <div className="rail-foot">
           <p style={{ marginTop: 0 }}>Sign in with your wallet to see your agents.</p>
           <button className="btn primary" onClick={login} disabled={!hasWallet()}>

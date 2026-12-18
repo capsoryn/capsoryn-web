@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@privy-io/react-auth": "3.53.1",
     "next": "15.5.31",
     "react": "19.3.1",
     "react-dom": "19.3.1",

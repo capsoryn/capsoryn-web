@@ -21,6 +21,6 @@ Set `CAPSORYN_API` if the API runs elsewhere (default `http://127.0.0.1:7777`). 
 
 ## Hosted mode
 
-With `capsoryn serve --hosted --domain app.example`, people sign in with their wallet (Sign-In with Ethereum, Robinhood Chain). Each wallet sees only its own agents, runs use Docker and the offered models only, and model costs are deducted from that wallet's credits. Credits can't be transferred.
+With `capsoryn serve --hosted --domain app.example`, people sign in with their wallet (Sign-In with Ethereum, Robinhood Chain), or with email or a wallet through [Privy](https://privy.io) if you add `--privy-app-id`. Each account sees only its own agents, runs use Docker and the offered models only, and wait in a queue. The home page shows the daily limits. The dashboard contacts Privy only when the server has a Privy app id. See the [security model](https://capsoryn.xyz/docs/security/) before you open it to people you don't know.
 
 License: Apache-2.0
