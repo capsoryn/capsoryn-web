@@ -5,7 +5,7 @@ Dashboard for [Capsoryn](https://github.com/capsoryn/capsoryn): see your agents,
 It is a client for `capsoryn serve` and talks to it through `/api` on the same origin.
 
 ```bash
-pip install 'capsoryn[server]'
+pip install 'capsoryn[server] @ git+https://github.com/capsoryn/capsoryn'
 capsoryn serve                      # API on 127.0.0.1:7777, local mode, no sign-in
 
 pnpm install
