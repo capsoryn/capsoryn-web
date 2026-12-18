@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Pill } from "@/components/Status";
 import { usePoll } from "@/components/usePoll";
-import { api, money, shortModel, when } from "@/lib/api";
+import { api, shortModel, spent, when } from "@/lib/api";
 
 export default function Home() {
   const router = useRouter();
@@ -89,7 +89,8 @@ export default function Home() {
       </form>
 
       {roots.length > 0 && (
-        <table className="grid" style={{ marginTop: 36 }}>
+        <div className="scroll-x">
+        <table className="grid">
           <thead>
             <tr>
               <th>Agent</th>
@@ -107,12 +108,13 @@ export default function Home() {
                 <td><Pill c={c} /></td>
                 <td>{shortModel(c.model)}</td>
                 <td className="num">{c.usage.model_calls}</td>
-                <td className="num">{money(c.usage.model_cost_usd)}</td>
+                <td className="num">{spent(c.model, c.usage)}</td>
                 <td>{when(c.updated_at)}</td>
               </tr>
             ))}
           </tbody>
         </table>
+        </div>
       )}
     </>
   );

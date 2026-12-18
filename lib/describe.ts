@@ -1,6 +1,6 @@
 import { money, shortModel, type CapsuleEvent } from "./api";
 
-export type Line = { title: string; detail?: string; tone?: "milestone" | "good" | "bad" };
+export type Line = { title: string; detail?: string; code?: string; tone?: "milestone" | "good" | "bad" };
 
 const clip = (s: string, n = 220) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
 
@@ -28,7 +28,7 @@ export function describe(e: CapsuleEvent): Line | null {
     case "tool_call": {
       const a = d.arguments ?? {};
       if (d.name === "run_command") return { title: "Ran a command", detail: clip(String(a.command ?? "")) };
-      if (d.name === "write_file") return { title: `Wrote ${a.path}` };
+      if (d.name === "write_file") return { title: `Wrote ${a.path}`, code: typeof a.content === "string" ? a.content : undefined };
       if (d.name === "read_file") return { title: `Read ${a.path}` };
       if (d.name === "list_files") return { title: "Listed files" };
       if (d.name === "finish") return { title: "Said it’s done", detail: clip(String(a.summary ?? "")) };

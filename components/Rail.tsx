@@ -41,7 +41,10 @@ export default function Rail() {
   return (
     <nav className="rail" aria-label="Capsules">
       <Link href="/" className="brand">
-        <span className="brand-mark" aria-hidden />
+        <svg viewBox="0 0 32 16" width="32" height="16" aria-hidden="true">
+          <path d="M8 1h8v14H8a7 7 0 0 1 0-14z" fill="#2f57ff" />
+          <path d="M16 1h8a7 7 0 0 1 0 14h-8z" fill="#ffc42e" />
+        </svg>
         Capsoryn
       </Link>
       <div className="rail-head">
@@ -61,7 +64,7 @@ export default function Rail() {
                     {c.name}
                   </span>
                   <span className="sub">
-                    {shortModel(c.model)}, {money(c.usage.model_cost_usd)} spent
+                    {shortModel(c.model)}
                   </span>
                 </Link>
               </li>

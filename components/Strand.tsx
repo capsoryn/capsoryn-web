@@ -1,23 +1,29 @@
 "use client";
 import Link from "next/link";
-import type { CapsuleSummary, Checkpoint } from "@/lib/api";
+import { useEffect, useRef, useState } from "react";
+import type { CapsuleEvent, CapsuleSummary, Checkpoint } from "@/lib/api";
+import { anchored, marks, type Mark } from "@/lib/history";
 import { stateOf } from "./Status";
 
-const GAP = 64;
-const PAD = 28;
-const Y = 34;
-const BRANCH_Y = 84;
-const BRANCH_ROW = 28;
+const GAP = 76;
+const PAD = 40;
+const Y = 72;
+const BRANCH_Y = Y + 64;
+const BRANCH_ROW = 32;
+const MARK_LABEL = 7.4; // px per character, roughly
 
 /**
- * The capsule's history as one strand: a node per checkpoint, the head filled.
- * Steps undone by a restore stay visible in grey; branches hang below their fork point.
+ * The capsule's history as one line: a dot per checkpoint in the colour of the model that made it,
+ * with handovers, crashes, moves and checks marked where they happened. Steps undone by a restore
+ * stay visible in grey; branches hang below their fork point.
  */
 export default function Strand({
   checkpoints,
   head,
   running,
   branches,
+  events,
+  models,
   selected,
   onSelect,
 }: {
@@ -25,24 +31,58 @@ export default function Strand({
   head: string | null;
   running: boolean;
   branches: CapsuleSummary[];
+  events: CapsuleEvent[];
+  models: string[];
   selected: string | null;
   onSelect: (id: string) => void;
 }) {
-  if (!checkpoints.length) return <p className="empty">No checkpoints yet. The first one is saved when the agent starts.</p>;
+  const box = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState(0);
+  const any = checkpoints.length > 0;
+  useEffect(() => {
+    if (!box.current) return;
+    const o = new ResizeObserver(([e]) => setRoom(e.contentRect.width));
+    o.observe(box.current);
+    return () => o.disconnect();
+  }, [any]);
+  useEffect(() => {
+    if (box.current) box.current.scrollLeft = box.current.scrollWidth;
+  }, [head, room]);
 
-  const x = new Map(checkpoints.map((c, i) => [c.id, PAD + i * GAP]));
+  if (!any) return <p className="empty">No checkpoints yet. The first one is saved when the agent starts.</p>;
+
+  const marked = marks(events, checkpoints);
+  const receipts = anchored(events);
+  const markWidth = (m: Mark) => Math.max(GAP, m.label.length * MARK_LABEL + 28);
+  const color = (m: string) => `m${Math.max(0, models.indexOf(m)) % 3}`;
+
+  // lay everything out left to right, then share spare width between the gaps
+  const items = checkpoints.flatMap((c) => [
+    { key: c.id as string | number, w: GAP },
+    ...(marked.get(c.id) ?? []).map((m) => ({ key: m.seq as string | number, w: markWidth(m) })),
+  ]);
+  const natural = items.reduce((w, it) => w + it.w, PAD * 2);
+  const extra = Math.max(0, Math.min(90, (room - natural) / items.length));
+  const x = new Map<string | number, number>();
+  let end = PAD - GAP / 2;
+  items.forEach((it, i) => {
+    end += i ? (items[i - 1].w + it.w) / 2 + extra : GAP / 2;
+    x.set(it.key, end);
+  });
+
   // checkpoints on the path from the first one to the head are "live"; others were undone
   const byId = new Map(checkpoints.map((c) => [c.id, c]));
   const live = new Set<string>();
   for (let id = head; id; id = byId.get(id)?.parent ?? null) live.add(id);
 
-  const hasBranches = branches.length > 0;
-  const width = PAD * 2 + (checkpoints.length - 1) * GAP + (hasBranches ? 200 : 0);
-  const height = hasBranches ? BRANCH_Y + (branches.length - 1) * BRANCH_ROW + 24 : Y + 34;
+  const last = checkpoints[checkpoints.length - 1];
+  const width = Math.max(end + items[items.length - 1].w / 2 + (running ? 40 : 0), ...branches.map((b) => (x.get(b.parent?.checkpoint ?? "") ?? 0) + 60 + b.name.length * 8));
+  const height = branches.length ? BRANCH_Y + (branches.length - 1) * BRANCH_ROW + 24 : Y + 48;
 
   return (
-    <div className="strand" role="group" aria-label="Checkpoints">
+    <div className="strand" role="group" aria-label="History" ref={box}>
       <svg width={width} height={height}>
+        {end > x.get(last.id)! && <line className="line old" x1={x.get(last.id)} y1={Y} x2={end} y2={Y} />}
         {checkpoints.map((c, i) => {
           if (!c.parent || !x.has(c.parent)) return null;
           const x1 = x.get(c.parent)!;
@@ -50,7 +90,7 @@ export default function Strand({
           const cls = live.has(c.id) ? "line" : "line old";
           if (i > 0 && checkpoints[i - 1].id === c.parent) return <line key={c.id} className={cls} x1={x1} y1={Y} x2={x2} y2={Y} />;
           // resumed from an earlier checkpoint: arc over the undone steps
-          return <path key={c.id} className={cls} d={`M${x1},${Y} C${x1},${Y - 30} ${x2},${Y - 30} ${x2},${Y}`} />;
+          return <path key={c.id} className={cls} d={`M${x1},${Y} C${x1},${Y - 62} ${x2},${Y - 62} ${x2},${Y}`} />;
         })}
         {branches.map((b, i) => {
           const from = b.parent ? x.get(b.parent.checkpoint) : undefined;
@@ -60,31 +100,55 @@ export default function Strand({
           const bx = from + 34;
           return (
             <g key={b.capsule_id}>
-              <path className="branch-line" d={`M${from},${Y + 32} L${from},${by - 10} Q${from},${by} ${from + 10},${by} L${bx},${by}`} />
-              <circle cx={bx} cy={by} r={5} className={stateOf(b) === "running" ? "live" : ""}
-                fill={stateOf(b) === "completed" ? "var(--pass)" : stateOf(b) === "failed" ? "var(--fail)" : "var(--ink-3)"} />
+              <path className="branch-line" d={`M${from},${Y + 38} L${from},${by - 10} Q${from},${by} ${from + 10},${by} L${bx},${by}`} />
+              <circle cx={bx} cy={by} r={6} className={`branch ${stateOf(b)}`} />
               <Link href={`/c/${encodeURIComponent(b.name)}`}>
-                <text className="blabel name" x={bx + 10} y={by + 4}>{b.name}</text>
+                <text className="blabel" x={bx + 14} y={by + 5}>{b.name}</text>
               </Link>
+            </g>
+          );
+        })}
+        {[...marked.values()].flat().map((m) => {
+          const mx = x.get(m.seq)!;
+          return (
+            <g key={m.seq} className={`mark ${m.kind} ${m.model ? color(m.model) : ""}`}>
+              {m.kind === "crash" || m.kind === "fail" ? (
+                <>
+                  <circle className="gap" cx={mx} cy={Y} r={11} />
+                  <path d={`M${mx - 6},${Y - 6} l12,12 M${mx + 6},${Y - 6} l-12,12`} />
+                </>
+              ) : m.kind === "pass" ? (
+                <>
+                  <circle className="gap" cx={mx} cy={Y} r={11} />
+                  <path d={`M${mx - 7},${Y} l5,5 l9,-10`} />
+                </>
+              ) : m.kind === "move" ? (
+                <rect x={mx - 8} y={Y - 7} width={16} height={14} rx={3} />
+              ) : (
+                <rect x={mx - 7} y={Y - 7} width={14} height={14} rx={2} transform={`rotate(45 ${mx} ${Y})`} />
+              )}
+              <text x={mx} y={Y - 24} textAnchor="middle">{m.label}</text>
             </g>
           );
         })}
         {checkpoints.map((c) => {
           const cx = x.get(c.id)!;
           const isHead = c.id === head;
-          const cls = ["node", isHead ? "head" : "", live.has(c.id) ? "" : "off", selected === c.id ? "selected" : ""].join(" ");
+          const cls = ["node", color(c.model), isHead ? "head" : "", live.has(c.id) ? "" : "off", selected === c.id ? "selected" : ""].join(" ");
           return (
-            <g key={c.id} className={cls} tabIndex={0} role="button"
-              aria-label={`${c.id}${isHead ? ", current" : ""}`}
+            <g key={c.id} className={cls} tabIndex={0} role="button" aria-pressed={selected === c.id}
+              aria-label={`${c.id}${isHead ? ", current" : ""}${receipts.has(c.id) ? ", has an on-chain receipt" : ""}`}
               onClick={() => onSelect(c.id)}
               onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onSelect(c.id))}>
-              <rect x={cx - GAP / 2} y={Y - 18} width={GAP} height={50} fill="transparent" />
-              <circle cx={cx} cy={Y} r={8} />
-              <text x={cx} y={Y + 26} textAnchor="middle">{c.id.replace("cp-", "")}</text>
+              <rect x={cx - 22} y={Y - 22} width={44} height={58} fill="transparent" />
+              {receipts.has(c.id) && <circle className="receipt" cx={cx} cy={Y} r={15} />}
+              <circle className="ring" cx={cx} cy={Y} r={selected === c.id ? 14 : 0} />
+              <circle className="bead" cx={cx} cy={Y} r={isHead ? 10 : 8} />
+              <text x={cx} y={Y + 32} textAnchor="middle">{c.id.replace("cp-", "")}</text>
             </g>
           );
         })}
-        {running && head && x.has(head) && <circle className="live" cx={x.get(head)! + GAP / 2} cy={Y} r={6} />}
+        {running && <circle className="live" cx={end + 40} cy={Y} r={7} />}
       </svg>
     </div>
   );

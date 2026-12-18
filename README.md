@@ -12,12 +12,12 @@ pnpm install
 pnpm dev                            # http://localhost:3000
 ```
 
-Set `CAPSORYN_API` if the API runs elsewhere (default `http://127.0.0.1:7777`).
+Set `CAPSORYN_API` if the API runs elsewhere (default `http://127.0.0.1:7777`). For a production build, set it when you run `pnpm build`.
 
 ## Pages
 
 - **Overview**: start a new agent; list of agents with state, model calls and spend.
-- **Agent**: the checkpoint strand (click a checkpoint to restore or fork from it), live activity, the full conversation, branch comparison with *Adopt*, and receipts with *Check on-chain receipts*.
+- **Agent**: a 3D capsule that reacts to the run (body: the work, cap: the model), the history line with model handovers, crashes and checks marked (click a checkpoint to restore or fork from it), live activity, the full conversation, branch comparison with *Adopt*, and receipts with *Check on-chain receipts*.
 
 ## Hosted mode
 

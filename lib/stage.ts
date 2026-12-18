@@ -1,0 +1,522 @@
+import * as THREE from "three";
+
+/**
+ * The 3D capsule, shared with capsoryn-site (lib/stage.ts there) plus a "panel" slot. The body is the agent's work, the cap is the model, and each bead
+ * stands for a piece of state. Every scene only sets targets; springs carry the beads there.
+ */
+export type Scene = "run" | "kill" | "switch" | "move" | "fork" | "prove";
+
+const R = 1;
+const L = 1.35;
+const BODY = new THREE.Color("#2f57ff");
+const CAPS = ["#ffc42e", "#eef1f6", "#b39bff"].map((c) => new THREE.Color(c));
+const ALARM = new THREE.Color("#ff4b33");
+
+const SHELL_VERT = /* glsl */ `
+  varying vec3 vN; varying vec3 vP;
+  void main() {
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    vN = normalMatrix * normal; vP = mv.xyz;
+    gl_Position = projectionMatrix * mv;
+  }`;
+
+// Gel: clear face-on, coloured at the edges, with two studio strip lights reflected in it.
+const SHELL_FRAG = /* glsl */ `
+  uniform vec3 uTint; uniform float uOpacity; uniform float uBack;
+  varying vec3 vN; varying vec3 vP;
+  // a soft studio light: bright core, long falloff, fading out where the domes curve away
+  float strip(vec3 n, float at, float w) {
+    float d = (n.y - at) / w;
+    return exp(-d * d) * smoothstep(0.15, 0.75, n.z);
+  }
+  void main() {
+    vec3 n = normalize(vN); if (!gl_FrontFacing) n = -n;
+    vec3 v = normalize(-vP);
+    float ndv = clamp(dot(n, v), 0.0, 1.0);
+    float rim = pow(1.0 - ndv, 1.9);
+    float hot = 0.75 * strip(n, 0.58, 0.055) + 0.28 * strip(n, 0.50, 0.16) + 0.16 * strip(n, -0.66, 0.07);
+    vec3 col = uTint * (0.50 + 0.75 * rim) + vec3(1.0) * hot * 0.8;
+    float a = 0.26 + rim * 0.66 + hot * 0.55;
+    if (uBack > 0.5) { col = uTint * (0.22 + 0.5 * rim); a = 0.42 + 0.4 * rim; }
+    gl_FragColor = vec4(col, clamp(a, 0.0, 1.0) * uOpacity);
+    #include <colorspace_fragment>
+  }`;
+
+const BEAD_VERT = /* glsl */ `
+  attribute float aOrder;
+  varying vec3 vN; varying vec3 vP; varying vec3 vC; varying float vOrder; varying vec3 vW;
+  void main() {
+    vec4 local = instanceMatrix * vec4(position, 1.0);
+    vec4 mv = modelViewMatrix * local;
+    vN = normalMatrix * mat3(instanceMatrix) * normal;
+    vP = mv.xyz; vC = instanceColor; vOrder = aOrder; vW = local.xyz;
+    gl_Position = projectionMatrix * mv;
+  }`;
+
+const BEAD_FRAG = /* glsl */ `
+  uniform float uPulse; uniform float uSweep; uniform float uAlarm; uniform vec3 uAlarmColor;
+  varying vec3 vN; varying vec3 vP; varying vec3 vC; varying float vOrder; varying vec3 vW;
+  void main() {
+    vec3 n = normalize(vN); vec3 v = normalize(-vP);
+    float key = clamp(dot(n, normalize(vec3(-0.35, 0.85, 0.55))) * 0.6 + 0.4, 0.0, 1.0);
+    float rim = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 3.0);
+    vec3 h = normalize(normalize(vec3(-0.35, 0.85, 0.55)) + v);
+    float spec = pow(clamp(dot(n, h), 0.0, 1.0), 48.0);
+    float lum = dot(vC, vec3(0.3, 0.6, 0.1));
+    vec3 base = mix(vC, uAlarmColor * (0.35 + lum * 0.9), uAlarm * 0.9);
+    vec3 col = base * (0.16 + 1.05 * key * key) + base * rim * 0.5 + spec * 0.55;
+    float ring = exp(-pow((vW.x - uPulse) * 3.2, 2.0));
+    float lit = exp(-pow((vOrder - uSweep) * 22.0, 2.0)) * step(0.0, uSweep);
+    col += (vC * 0.9 + 0.35) * ring * 0.55 + vec3(1.0, 0.86, 0.45) * lit * 1.4;
+    gl_FragColor = vec4(col, 1.0);
+    #include <colorspace_fragment>
+  }`;
+
+function lathe(points: [number, number][]) {
+  const g = new THREE.LatheGeometry(points.map(([r, y]) => new THREE.Vector2(r, y)), 72);
+  g.rotateZ(-Math.PI / 2); // axis from +y to +x
+  return g;
+}
+
+function shellGeometries() {
+  const dome = 20;
+  const body: [number, number][] = [];
+  for (let i = 0; i <= dome; i++) {
+    const a = (i / dome) * (Math.PI / 2);
+    body.push([Math.max(0.0001, R * Math.sin(a)), -L - R * Math.cos(a)]);
+  }
+  body.push([R, -0.4], [R, 0.28]);
+  const c = 1.055;
+  const cap: [number, number][] = [[c - 0.035, -0.2], [c, -0.19], [c, 0.5]];
+  for (let i = 0; i <= dome; i++) {
+    const a = (1 - i / dome) * (Math.PI / 2);
+    cap.push([Math.max(0.0001, c * Math.sin(a)), L + c * Math.cos(a)]);
+  }
+  return { body: lathe(body), cap: lathe(cap) };
+}
+
+/** A window: a rounded outline with a title bar. */
+function machineOutline(w: number, h: number, r: number) {
+  const ring: THREE.Vector3[] = [];
+  const corners: [number, number, number][] = [[w - r, h - r, 0], [-w + r, h - r, 1], [-w + r, -h + r, 2], [w - r, -h + r, 3]];
+  for (const [cx, cy, q] of corners)
+    for (let i = 0; i <= 8; i++) {
+      const a = (q + i / 8) * (Math.PI / 2);
+      ring.push(new THREE.Vector3(cx + r * Math.cos(a), cy + r * Math.sin(a), 0));
+    }
+  const pts = ring.flatMap((p, i) => [p, ring[(i + 1) % ring.length]]);
+  pts.push(new THREE.Vector3(-w, h - 0.26, 0), new THREE.Vector3(w, h - 0.26, 0));
+  return new THREE.BufferGeometry().setFromPoints(pts);
+}
+
+const MACHINE_Y = 1.16;
+
+class Shell {
+  group = new THREE.Group();
+  body = new THREE.Group();
+  cap = new THREE.Group();
+  tintCap = CAPS[0].clone();
+  private mats: THREE.ShaderMaterial[] = [];
+  constructor(geo: ReturnType<typeof shellGeometries>) {
+    const make = (g: THREE.BufferGeometry, tint: THREE.Color, into: THREE.Group) => {
+      for (const back of [true, false]) {
+        const m = new THREE.ShaderMaterial({
+          vertexShader: SHELL_VERT,
+          fragmentShader: SHELL_FRAG,
+          uniforms: { uTint: { value: tint }, uOpacity: { value: 1 }, uBack: { value: back ? 1 : 0 } },
+          transparent: true,
+          depthWrite: false,
+          side: back ? THREE.BackSide : THREE.FrontSide,
+        });
+        const mesh = new THREE.Mesh(g, m);
+        mesh.renderOrder = back ? 1 : 3;
+        this.mats.push(m);
+        into.add(mesh);
+      }
+    };
+    make(geo.body, BODY.clone(), this.body);
+    make(geo.cap, this.tintCap, this.cap);
+    this.group.add(this.body, this.cap);
+  }
+  opacity(body: number, cap = body) {
+    this.mats.forEach((m, i) => (m.uniforms.uOpacity.value = i < 2 ? body : cap));
+    this.group.visible = body > 0.01 || cap > 0.01;
+  }
+  dispose() {
+    this.mats.forEach((m) => m.dispose());
+  }
+}
+
+/** Deterministic, so the capsule looks the same on every visit. */
+function rng(seed: number) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const ease = (v: number) => {
+  const t = clamp(v);
+  return t * t * (3 - 2 * t);
+};
+
+export class CapsuleStage {
+  private renderer: THREE.WebGLRenderer;
+  private scene = new THREE.Scene();
+  private camera = new THREE.PerspectiveCamera(30, 1, 0.1, 60);
+  private root = new THREE.Group();
+  private shells: Shell[] = [];
+  private frames: THREE.LineSegments[] = [];
+  private beads: THREE.InstancedMesh;
+  private beadMat: THREE.ShaderMaterial;
+  private geos: THREE.BufferGeometry[] = [];
+  private n: number;
+  private pos: Float32Array;
+  private vel: Float32Array;
+  private polar: Float32Array; // x, radius, angle, spring stiffness
+  private burst: Float32Array;
+  private mode: Scene = "run";
+  
+  private since = 0;
+  private time = 0;
+  private capIndex = 0;
+  private swapped = false;
+  private pointer = { x: 0, y: 0 };
+  private lean = { x: 0, y: 0 };
+  private at = { x: 0, y: 0, s: 1, tilt: -0.5 };
+  private raf = 0;
+  private last = 0;
+  private dummy = new THREE.Matrix4();
+  private still: boolean;
+
+  constructor(private canvas: HTMLCanvasElement, opts: { still: boolean }) {
+    this.still = opts.still;
+    this.renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: "high-performance" });
+    this.renderer.setClearColor(0x000000, 0);
+    this.camera.position.z = 12;
+    this.scene.add(this.root);
+    const small = true; // a panel, not a full page
+    this.n = small ? 560 : 1050;
+    const beadR = small ? 0.115 : 0.095;
+
+    const geo = shellGeometries();
+    this.geos.push(geo.body, geo.cap);
+    for (let i = 0; i < 3; i++) {
+      const s = new Shell(geo);
+      s.tintCap.copy(CAPS[i]);
+      this.shells.push(s);
+      this.root.add(s.group);
+    }
+
+    const box = machineOutline(2.1, 1.0, 0.16);
+    this.geos.push(box);
+    for (let i = 0; i < 2; i++) {
+      const f = new THREE.LineSegments(box, new THREE.LineBasicMaterial({ color: 0x8f96a6, transparent: true, opacity: 0 }));
+      this.frames.push(f);
+      this.scene.add(f);
+    }
+
+    const bead = new THREE.IcosahedronGeometry(1, small ? 1 : 2);
+    this.geos.push(bead);
+    this.beadMat = new THREE.ShaderMaterial({
+      vertexShader: BEAD_VERT,
+      fragmentShader: BEAD_FRAG,
+      uniforms: {
+        uPulse: { value: -9 }, uSweep: { value: -1 }, uAlarm: { value: 0 }, uAlarmColor: { value: ALARM },
+      },
+    });
+    this.beads = new THREE.InstancedMesh(bead, this.beadMat, this.n);
+    this.beads.frustumCulled = false;
+    this.beads.renderOrder = 2;
+    this.pos = new Float32Array(this.n * 3);
+    this.vel = new Float32Array(this.n * 3);
+    this.polar = new Float32Array(this.n * 4);
+    this.burst = new Float32Array(this.n * 3);
+    const size = new Float32Array(this.n);
+    this.fill(beadR, size);
+    bead.setAttribute("aOrder", new THREE.InstancedBufferAttribute(Float32Array.from({ length: this.n }, (_, i) => i / this.n), 1));
+    this.sizes = size;
+    this.root.add(this.beads);
+    this.resize();
+    this.place(1);
+    for (let i = 0; i < this.n; i++) this.target(i, this.pos, i * 3);
+    this.write();
+  }
+  private sizes: Float32Array;
+
+  /** Pack beads into the capsule: random points, then push overlapping neighbours apart. */
+  private fill(beadR: number, size: Float32Array) {
+    const r = rng(7);
+    const wall = R - beadR - 0.03;
+    const p: number[][] = [];
+    const inside = (q: number[]) => {
+      const x = Math.max(0, Math.abs(q[0]) - L);
+      const d = Math.hypot(x, q[1], q[2]);
+      if (d > wall) {
+        const k = wall / d;
+        q[1] *= k; q[2] *= k;
+        if (x > 0) q[0] = Math.sign(q[0]) * (L + x * k);
+      }
+    };
+    for (let i = 0; i < this.n; i++) {
+      const q = [(r() * 2 - 1) * (L + wall), (r() * 2 - 1) * wall, (r() * 2 - 1) * wall];
+      inside(q);
+      p.push(q);
+      size[i] = beadR * (0.74 + r() * 0.36);
+    }
+    const cell = beadR * 2.1;
+    for (let pass = 0; pass < 14; pass++) {
+      const grid = new Map<string, number[]>();
+      const key = (q: number[], a = 0, b = 0, c = 0) =>
+        `${Math.floor(q[0] / cell) + a},${Math.floor(q[1] / cell) + b},${Math.floor(q[2] / cell) + c}`;
+      p.forEach((q, i) => {
+        const k = key(q);
+        const at = grid.get(k);
+        if (at) at.push(i);
+        else grid.set(k, [i]);
+      });
+      p.forEach((q, i) => {
+        for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++)
+          for (const j of grid.get(key(q, a, b, c)) ?? []) {
+            if (j <= i) continue;
+            const o = p[j];
+            const dx = o[0] - q[0], dy = o[1] - q[1], dz = o[2] - q[2];
+            const d = Math.hypot(dx, dy, dz) || 1e-4;
+            const gap = size[i] + size[j] - d;
+            if (gap > 0) {
+              const k = (gap / d) * 0.5;
+              q[0] -= dx * k; q[1] -= dy * k; q[2] -= dz * k;
+              o[0] += dx * k; o[1] += dy * k; o[2] += dz * k;
+            }
+          }
+        inside(q);
+      });
+    }
+    p.sort((a, b) => a[0] - b[0]); // order along the axis becomes order in the chain
+    const color = new THREE.Color();
+    const palette = ["#f4f2ea", "#f4f2ea", "#f4f2ea", "#6f8cff", "#3f66ff", "#ffcf4d", "#c9d3ee"].map((c) => new THREE.Color(c));
+    p.forEach((q, i) => {
+      this.polar.set([q[0], Math.hypot(q[1], q[2]), Math.atan2(q[2], q[1]), 0.02 + r() * 0.045], i * 4);
+      const u = r() * 2 - 1, a = r() * Math.PI * 2, s = Math.sqrt(1 - u * u), m = 0.35 + r() * 1.25;
+      this.burst.set([u * m * 1.2, s * Math.cos(a) * m * 1.25, s * Math.sin(a) * m], i * 3);
+      color.copy(palette[Math.floor(r() * palette.length)]);
+      this.beads.setColorAt(i, color);
+    });
+  }
+
+  /** Where bead i belongs right now, in the capsule's own space. */
+  private target(i: number, out: Float32Array, o: number) {
+    const x = this.polar[i * 4], r = this.polar[i * 4 + 1];
+    const a = this.polar[i * 4 + 2] + this.time * 0.22 * (1.25 - r * 0.45);
+    let tx = x, ty = r * Math.cos(a), tz = r * Math.sin(a);
+    if (this.mode === "kill" && this.broken()) {
+      tx += this.burst[i * 3] + Math.sign(x) * 0.55;
+      ty += this.burst[i * 3 + 1];
+      tz += this.burst[i * 3 + 2] * 0.8;
+    } else if (this.mode === "fork") {
+      const g = (i % 3) - 1;
+      tx = tx * 0.5; ty = ty * 0.5 - g * 1.42; tz *= 0.5;
+    } else if (this.mode === "move") {
+      tx *= 0.52; ty = ty * 0.52 + this.travel(); tz *= 0.52;
+    } else if (this.mode === "prove") {
+      const u = i / this.n;
+      const b = u * Math.PI * 2 * 11 + this.time * 0.35;
+      tx = (u - 0.5) * 4.5; ty = Math.cos(b) * 0.92; tz = Math.sin(b) * 0.92;
+    }
+    out[o] = tx; out[o + 1] = ty; out[o + 2] = tz;
+  }
+
+  private broken() {
+    return true; // stays open until the agent is back
+  }
+
+  private travel() {
+    const t = this.since % 6;
+    const k = t < 3 ? ease((t - 1) / 1.1) : 1 - ease((t - 4) / 1.1);
+    return (1 - k * 2) * MACHINE_Y - 0.13;
+  }
+
+  /** Colour the cap for the agent's current model without playing the swap. */
+  setCap(i: number) {
+    this.capIndex = i % CAPS.length;
+    this.shells[0].tintCap.copy(CAPS[this.capIndex]);
+    if (this.still) this.settle();
+  }
+
+  set(mode: Scene) {
+    if (mode === "switch" && this.mode === "switch") this.finishSwap();
+    this.mode = mode;
+    this.since = 0;
+    this.swapped = false;
+    if (this.still) this.settle();
+  }
+
+  private finishSwap() {
+    if (!this.swapped) this.capIndex = (this.capIndex + 1) % CAPS.length;
+  }
+
+  point(x: number, y: number) {
+    this.pointer.x = x;
+    this.pointer.y = y;
+  }
+
+  resize() {
+    const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
+    if (!w || !h) return;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    if (this.still) this.settle();
+  }
+
+  private place(k: number) {
+    const viewW = 2 * 12 * Math.tan((15 * Math.PI) / 180) * this.camera.aspect;
+    const flat = this.mode === "move" || this.mode === "fork";
+    const t = {
+      x: 0, y: 0, tilt: flat ? 0 : this.mode === "prove" ? 0.2 : 0.42,
+      s: Math.min(flat ? 1.3 : 1.2, viewW / (flat ? 4.6 : 5.4)) * (this.mode === "kill" ? 0.72 : this.mode === "prove" ? 0.9 : 1),
+    };
+    this.at.x += (t.x - this.at.x) * k;
+    this.at.y += (t.y - this.at.y) * k;
+    this.at.s += (t.s - this.at.s) * k;
+    this.at.tilt += (t.tilt - this.at.tilt) * k;
+    this.lean.x += (this.pointer.x * 0.16 - this.lean.x) * Math.min(1, k * 1.2);
+    this.lean.y += (this.pointer.y * 0.1 - this.lean.y) * Math.min(1, k * 1.2);
+    this.root.position.set(this.at.x, this.at.y + (this.still ? 0 : Math.sin(this.time * 0.7) * 0.05), 0);
+    this.root.scale.setScalar(this.at.s);
+    this.root.rotation.set(this.lean.y, this.lean.x, this.at.tilt);
+    this.frames.forEach((f, i) => {
+      f.position.set(this.at.x, this.at.y + (i ? -MACHINE_Y : MACHINE_Y) * this.at.s, 0);
+      f.scale.setScalar(this.at.s);
+    });
+  }
+
+  private shellsTo(k: number) {
+    const mix = (from: number, to: number) => from + (to - from) * k;
+    const [a, b, c] = this.shells;
+    const broken = this.mode === "kill" && this.broken();
+    let capX = 0, capO = 1;
+    if (this.mode === "switch") {
+      const t = this.since;
+      if (t < 1) { capX = ease(t / 0.9) * 2.6; capO = 1 - ease((t - 0.35) / 0.5); }
+      else {
+        if (!this.swapped) { this.finishSwap(); this.swapped = true; }
+        capX = (1 - ease((t - 1.05) / 1)) * 2.6; capO = ease((t - 1.05) / 0.5);
+      }
+    }
+    const shown = this.mode === "prove" ? 0.13 : 1;
+    a.tintCap.lerp(this.mode === "fork" ? CAPS[0] : CAPS[this.capIndex], this.mode === "switch" && this.since < 1 ? 0 : Math.max(k, 0.2));
+    a.body.position.x = mix(a.body.position.x, broken ? -0.85 : 0);
+    a.body.rotation.z = mix(a.body.rotation.z, broken ? 0.24 : 0);
+    a.cap.position.x = this.mode === "switch" ? capX : mix(a.cap.position.x, broken ? 0.9 : 0);
+    a.cap.rotation.z = mix(a.cap.rotation.z, broken ? -0.3 : 0);
+    this.fade = mix(this.fade, shown);
+    a.opacity(this.fade, this.fade * capO);
+
+    const fork = this.mode === "fork";
+    this.split = mix(this.split, fork ? 1 : 0);
+    this.shrink = mix(this.shrink, fork ? 0.5 : this.mode === "move" ? 0.52 : 1);
+    a.group.scale.setScalar(this.shrink);
+    a.group.position.y = mix(a.group.position.y, this.mode === "move" ? this.travel() : 0);
+    [b, c].forEach((s, i) => {
+      s.group.scale.setScalar(0.5);
+      s.group.position.y = (i ? -1.42 : 1.42) * this.split;
+      s.opacity(this.split > 0.04 ? this.split : 0);
+    });
+    this.frames.forEach((f) => {
+      const m = f.material as THREE.LineBasicMaterial;
+      m.opacity = mix(m.opacity, this.mode === "move" ? 0.75 : 0);
+      f.visible = m.opacity > 0.01;
+    });
+    const u = this.beadMat.uniforms;
+    u.uAlarm.value = mix(u.uAlarm.value, broken ? 1 : 0);
+    u.uPulse.value = this.mode === "run" && !this.still ? ((this.time * 1.5) % 9) - 3 : -9;
+    u.uSweep.value = this.mode === "prove" ? (this.still ? 0.5 : (this.since * 0.28) % 1.25) : -1;
+  }
+  private fade = 1;
+  private split = 0;
+  private shrink = 1;
+
+  private step(dt: number) {
+    this.time += dt;
+    this.since += dt;
+    const f = dt * 60;
+    const tmp = this.tmp;
+    for (let i = 0; i < this.n; i++) {
+      this.target(i, tmp, 0);
+      const k = this.polar[i * 4 + 3] * f;
+      const damp = Math.pow(0.84, f);
+      for (let a = 0; a < 3; a++) {
+        const j = i * 3 + a;
+        this.vel[j] = (this.vel[j] + (tmp[a] - this.pos[j]) * k) * damp;
+        this.pos[j] += this.vel[j] * f;
+      }
+    }
+    const k = 1 - Math.pow(0.9, f);
+    this.place(k);
+    this.shellsTo(k);
+    this.grow += ((this.mode === "fork" || this.mode === "move" ? 0.62 : this.mode === "prove" ? 0.8 : 1) - this.grow) * k;
+  }
+  private tmp = new Float32Array(3);
+  private grow = 1;
+
+  private write() {
+    const m = this.dummy;
+    for (let i = 0; i < this.n; i++) {
+      const s = this.sizes[i] * this.grow;
+      m.makeScale(s, s, s);
+      m.setPosition(this.pos[i * 3], this.pos[i * 3 + 1], this.pos[i * 3 + 2]);
+      this.beads.setMatrixAt(i, m);
+    }
+    this.beads.instanceMatrix.needsUpdate = true;
+  }
+
+  /** Reduced motion: go straight to the scene's resting picture. */
+  private settle() {
+    this.since = this.mode === "kill" ? 1.5 : this.mode === "switch" ? 2.2 : this.mode === "move" ? 2.6 : 0;
+    if (this.mode === "switch" && !this.swapped) { this.finishSwap(); this.swapped = true; }
+    this.place(1);
+    this.shellsTo(1);
+    this.grow = this.mode === "fork" || this.mode === "move" ? 0.62 : this.mode === "prove" ? 0.8 : 1;
+    for (let i = 0; i < this.n; i++) this.target(i, this.pos, i * 3);
+    this.vel.fill(0);
+    this.write();
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  start() {
+    if (this.still) return this.settle();
+    if (this.raf) return;
+    this.last = performance.now();
+    const tick = (now: number) => {
+      this.raf = requestAnimationFrame(tick);
+      const dt = Math.min(0.05, (now - this.last) / 1000);
+      this.last = now;
+      // two short steps keep the springs stable on slow screens
+      this.step(dt / 2);
+      this.step(dt / 2);
+      this.write();
+      this.renderer.render(this.scene, this.camera);
+    };
+    this.raf = requestAnimationFrame(tick);
+  }
+
+  stop() {
+    cancelAnimationFrame(this.raf);
+    this.raf = 0;
+  }
+
+  dispose() {
+    this.stop();
+    this.geos.forEach((g) => g.dispose());
+    this.shells.forEach((s) => s.dispose());
+    this.frames.forEach((f) => (f.material as THREE.Material).dispose());
+    this.beadMat.dispose();
+    this.beads.dispose();
+    this.renderer.dispose();
+  }
+}

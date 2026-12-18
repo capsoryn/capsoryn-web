@@ -2,7 +2,8 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { Pill } from "@/components/Status";
+import CapsuleView from "@/components/CapsuleView";
+import { Pill, stateOf } from "@/components/Status";
 import Strand from "@/components/Strand";
 import { usePoll } from "@/components/usePoll";
 import {
@@ -10,13 +11,16 @@ import {
   bytes,
   money,
   shortModel,
+  spent,
   streamEvents,
+  unpriced,
   when,
   type CapsuleEvent,
   type Checkpoint,
   type Message,
 } from "@/lib/api";
 import { describe } from "@/lib/describe";
+import { currentModel, modelOrder } from "@/lib/history";
 
 type Tab = "activity" | "conversation" | "branches" | "receipts";
 
@@ -47,6 +51,15 @@ export default function CapsulePage() {
       },
     );
   }, [cname, reloadDetail, reloadCps]);
+
+  // "Run started." and "Pause requested." are out of date once the run has ended
+  const last = events[events.length - 1];
+  const ended = last?.type === "run_ended" ? last.seq : -1;
+  useEffect(() => {
+    if (ended >= 0) setMsg((m) => (m?.ok ? null : m));
+  }, [ended]);
+
+  const models = useMemo(() => modelOrder(events), [events]);
 
   const branches = useMemo(
     () => (all ?? []).filter((c) => detail && c.parent?.capsule_id === detail.capsule_id),
@@ -85,13 +98,14 @@ export default function CapsulePage() {
   return (
     <>
       <header className="cap-head">
-        <div>
+        <div className="cap-text">
           <h1>{detail.name}</h1>
           <p className="goal">{detail.task.goal}</p>
           <dl className="facts">
             <div><dt>State</dt><dd><Pill c={detail} /></dd></div>
-            <div><dt>Model</dt><dd>{shortModel(detail.model)}</dd></div>
-            <div><dt>Spent</dt><dd>{money(detail.usage.model_cost_usd)}</dd></div>
+            <div><dt>Model</dt><dd><i className={`model m${Math.max(0, models.indexOf(detail.model)) % 3}`} />{shortModel(detail.model)}</dd></div>
+            <div><dt>Spent</dt><dd>{spent(detail.model, detail.usage)}</dd></div>
+            <div><dt>Tokens</dt><dd>{(detail.usage.input_tokens + detail.usage.output_tokens).toLocaleString()}</dd></div>
             <div><dt>Sandbox time</dt><dd>{detail.usage.sandbox_seconds.toFixed(1)} s</dd></div>
             <div><dt>Size</dt><dd>{bytes(detail.usage.storage_bytes)}</dd></div>
             {detail.parent && (
@@ -101,7 +115,6 @@ export default function CapsulePage() {
               </div>
             )}
           </dl>
-        </div>
         <div className="actions">
           {running ? (
             <button className="btn" disabled={busy} onClick={() => act("Pause requested. The agent stops after its current step.", () => api.pause(cname))}>
@@ -109,7 +122,7 @@ export default function CapsulePage() {
             </button>
           ) : (
             <>
-              <label className="field" style={{ flexDirection: "row", alignItems: "center" }}>
+              <label className="field inline">
                 <span className="hint">Sandbox</span>
                 <select value={sandbox} onChange={(e) => setSandbox(e.target.value)} aria-label="Sandbox">
                   {sandboxes.map((s) => <option key={s}>{s}</option>)}
@@ -125,10 +138,12 @@ export default function CapsulePage() {
           <SwitchModel disabled={busy || running} current={detail.model} offered={meta?.models ?? []}
             onSwitch={(m) => act(`Handed over to ${shortModel(m)}. Resume to continue.`, () => api.switchModel(cname, m))} />
         </div>
+        </div>
+        <CapsuleView events={events} state={stateOf(detail)} cap={Math.max(0, models.indexOf(currentModel(events) ?? detail.model))} />
       </header>
       {msg && <p className={`notice ${msg.ok ? "ok" : ""}`} role="status">{msg.text}</p>}
 
-      <Strand checkpoints={cps ?? []} head={detail.head} running={running} branches={branches}
+      <Strand checkpoints={cps ?? []} head={detail.head} running={running} branches={branches} events={events} models={models}
         selected={selected} onSelect={(id) => setSelected(id === selected ? null : id)} />
 
       {cp && (
@@ -147,7 +162,7 @@ export default function CapsulePage() {
         ))}
       </div>
       <section className="panel" role="tabpanel">
-        {tab === "activity" && <Activity events={events} />}
+        {tab === "activity" && <Activity events={events} models={models} />}
         {tab === "conversation" && <Conversation name={cname} />}
         {tab === "branches" && <Branches name={cname} count={branches.length}
           onPromote={(b) => act(`Adopted ${b}.`, () => api.promote(cname, b))} disabled={busy || running} />}
@@ -190,8 +205,8 @@ function CheckpointPanel({ cp, isHead, disabled, offered, current, onRestore, on
       <div>
         <h3>{cp.id}{isHead ? " (current)" : ""}</h3>
         <p>
-          Saved {when(cp.created_at)} by {shortModel(cp.model)}. {cp.transcript_len} messages so far,{" "}
-          {money(cp.usage.cost_usd)} spent. Files at commit <code>{cp.workspace_commit.slice(0, 10)}</code>.
+          Saved {when(cp.created_at)} by {shortModel(cp.model)}. {cp.transcript_len} messages so far
+          {unpriced(cp.model, cp.usage.cost_usd, cp.usage.input_tokens) ? "" : `, ${money(cp.usage.cost_usd)} spent`}. Files at commit <code>{cp.workspace_commit.slice(0, 10)}</code>.
         </p>
       </div>
       <div className="row">
@@ -209,7 +224,7 @@ function CheckpointPanel({ cp, isHead, disabled, offered, current, onRestore, on
   );
 }
 
-function Activity({ events }: { events: CapsuleEvent[] }) {
+function Activity({ events, models }: { events: CapsuleEvent[]; models: string[] }) {
   const lines = events
     .map((e) => ({ e, l: describe(e) }))
     .filter((x) => x.l !== null)
@@ -218,11 +233,16 @@ function Activity({ events }: { events: CapsuleEvent[] }) {
   return (
     <ol className="feed" reversed>
       {lines.map(({ e, l }) => (
-        <li key={e.seq} className={l!.tone ?? ""}>
+        <li key={e.seq} className={`${l!.tone ?? ""} ${e.type}`}>
           <span className="t">{new Date(e.ts.replace(/(\.\d{3})\d*Z$/, "$1Z")).toLocaleTimeString([], { hour12: false })}</span>
+          <code className="h" title={`Entry hash ${e.hash}`}>{e.hash.replace(/^sha256:/, "").slice(0, 10)}</code>
           <span className="what">
-            <strong>{l!.title}</strong>
+            <strong>
+              {e.type === "model_call" && <i className={`model m${Math.max(0, models.indexOf(e.data.model)) % 3}`} />}
+              {l!.title}
+            </strong>
             {l!.detail && <span className="detail">{l!.detail}</span>}
+            {l!.code && <pre tabIndex={0}>{l!.code}</pre>}
           </span>
         </li>
       ))}
@@ -258,8 +278,9 @@ function Branches({ name, count, onPromote, disabled }: {
   const [rows] = usePoll(() => api.compare(name), 3000, [name, count]);
   if (!rows) return <p className="empty">Loading…</p>;
   if (!rows.length)
-    return <p className="empty">No branches yet. Pick a checkpoint on the strand and fork from it to try several models on the same state.</p>;
+    return <p className="empty">No branches yet. Pick a checkpoint on the history line and fork from it to try several models on the same state.</p>;
   return (
+    <div className="scroll-x">
     <table className="grid">
       <thead>
         <tr>
@@ -276,7 +297,7 @@ function Branches({ name, count, onPromote, disabled }: {
             <td>{r.passed === null ? "Not run" : r.passed ? "Passed" : "Failed"}</td>
             <td className="num">{r.steps}</td>
             <td className="num">{r.tokens.toLocaleString()}</td>
-            <td className="num">{money(r.cost_usd)}</td>
+            <td className="num">{unpriced(r.model, r.cost_usd, r.tokens) ? "Unknown" : money(r.cost_usd)}</td>
             <td className="num">{r.wall_s.toFixed(1)} s</td>
             <td>{r.files_changed} files, +{r.insertions} −{r.deletions}</td>
             <td>{r.status === "completed" && <button className="btn" disabled={disabled} onClick={() => onPromote(r.name)}>Adopt</button>}</td>
@@ -284,6 +305,7 @@ function Branches({ name, count, onPromote, disabled }: {
         ))}
       </tbody>
     </table>
+    </div>
   );
 }
 
@@ -312,7 +334,7 @@ function Receipts({ name }: { name: string }) {
     <div className="split">
       <div>
         <h3>Is the record intact?</h3>
-        <p className="goal" style={{ fontSize: "var(--t-md)" }}>
+        <p className="note">
           Every action is chained to the one before it by a hash. Changing, removing or reordering anything breaks the chain.
         </p>
         {res && (
@@ -321,7 +343,7 @@ function Receipts({ name }: { name: string }) {
           </p>
         )}
         {err && <p className="notice">{err}</p>}
-        <div className="actions" style={{ justifyContent: "flex-start" }}>
+        <div className="actions">
           <button className="btn" disabled={busy} onClick={() => check(false)}>Check again</button>
           <button className="btn" disabled={busy || !res?.anchors.length} onClick={() => check(true)}>
             Check on-chain receipts
@@ -331,7 +353,7 @@ function Receipts({ name }: { name: string }) {
       <div>
         <h3>On-chain receipts</h3>
         {!res?.anchors.length ? (
-          <p className="goal" style={{ fontSize: "var(--t-md)" }}>
+          <p className="note">
             None yet. Publish a checkpoint with <code>capsoryn anchor {name}</code>. A receipt proves the record
             hasn’t changed since; it doesn’t prove the agent’s work is correct.
           </p>

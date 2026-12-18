@@ -178,6 +178,13 @@ export function streamEvents(
 export const money = (usd: number) =>
   usd === 0 ? "$0" : usd < 0.01 ? `$${usd.toFixed(4)}` : `$${usd.toFixed(2)}`;
 
+/** Some providers' prices aren't known to the runtime; it records 0 for them, which isn't "free". */
+export const unpriced = (model: string, usd: number, tokens: number) =>
+  usd === 0 && tokens > 0 && !model.startsWith("fake");
+
+export const spent = (model: string, u: Pick<Usage, "model_cost_usd" | "input_tokens">) =>
+  unpriced(model, u.model_cost_usd, u.input_tokens) ? "Unknown" : money(u.model_cost_usd);
+
 export const bytes = (n: number) =>
   n < 1024 ? `${n} B` : n < 1024 ** 2 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 ** 2).toFixed(1)} MB`;
 

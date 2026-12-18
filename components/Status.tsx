@@ -6,10 +6,12 @@ const LABEL: Record<string, string> = {
   paused: "Paused",
   completed: "Done",
   failed: "Failed",
+  interrupted: "Interrupted",
 };
 
 export function stateOf(c: Pick<CapsuleSummary, "status" | "running">) {
-  return c.running ? "running" : c.status;
+  // the capsule says it is running but no process holds it: the run was killed or crashed
+  return c.running ? "running" : c.status === "running" ? "interrupted" : c.status;
 }
 
 export function Dot({ c }: { c: Pick<CapsuleSummary, "status" | "running"> }) {
