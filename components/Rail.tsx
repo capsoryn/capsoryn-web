@@ -57,10 +57,10 @@ export default function Rail() {
         </svg>
         Capsoryn
       </Link>
-      <div className="rail-head">
-        <span>Your agents</span>
-        <Link href="/">New</Link>
-      </div>
+      <Link href="/" className="rail-new">
+        New agent <span aria-hidden="true">+</span>
+      </Link>
+      <div className="rail-head">Your agents</div>
       {list && list.length === 0 && <p className="rail-foot">No agents yet.</p>}
       <ul className="rail-list">
         {list &&

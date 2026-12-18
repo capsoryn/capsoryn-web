@@ -13,7 +13,7 @@ const BRANCH_ROW = 32;
 const MARK_LABEL = 7.4; // px per character, roughly
 
 /**
- * The capsule's history as one line: a dot per checkpoint in the colour of the model that made it,
+ * The capsule's history as one line: a square per checkpoint in the colour of the model that made it,
  * with handovers, crashes, moves and checks marked where they happened. Steps undone by a restore
  * stay visible in grey; branches hang below their fork point.
  */
@@ -54,8 +54,8 @@ export default function Strand({
     el.scrollLeft = el.scrollWidth;
   });
   useEffect(() => {
-    const dot = box.current?.querySelector<SVGCircleElement>("circle.branch");
-    if (dot) box.current!.scrollLeft = Math.max(0, dot.cx.baseVal.value - 120);
+    const dot = box.current?.querySelector<SVGRectElement>("rect.branch");
+    if (dot) box.current!.scrollLeft = Math.max(0, dot.x.baseVal.value - 120);
   }, [branches.length]);
 
   if (!any) return <p className="empty">No checkpoints yet. The first one is saved when the agent starts.</p>;
@@ -98,8 +98,8 @@ export default function Strand({
           const x2 = x.get(c.id)!;
           const cls = live.has(c.id) ? "line" : "line old";
           if (i > 0 && checkpoints[i - 1].id === c.parent) return <line key={c.id} className={cls} x1={x1} y1={Y} x2={x2} y2={Y} />;
-          // resumed from an earlier checkpoint: arc over the undone steps
-          return <path key={c.id} className={cls} d={`M${x1},${Y} C${x1},${Y - 62} ${x2},${Y - 62} ${x2},${Y}`} />;
+          // resumed from an earlier checkpoint: step over the undone steps
+          return <path key={c.id} className={cls} d={`M${x1},${Y} V${Y - 46} H${x2} V${Y}`} />;
         })}
         {branches.map((b, i) => {
           const from = b.parent ? x.get(b.parent.checkpoint) : undefined;
@@ -109,8 +109,8 @@ export default function Strand({
           const bx = from + 34;
           return (
             <g key={b.name}>
-              <path className="branch-line" d={`M${from},${Y + 38} L${from},${by - 10} Q${from},${by} ${from + 10},${by} L${bx},${by}`} />
-              <circle cx={bx} cy={by} r={6} className={`branch ${stateOf(b)}`} />
+              <path className="branch-line" d={`M${from},${Y + 38} V${by} H${bx}`} />
+              <rect x={bx - 6} y={by - 6} width={12} height={12} className={`branch ${stateOf(b)}`} />
               <Link href={`/c/${encodeURIComponent(b.name)}`}>
                 <text className="blabel" x={bx + 14} y={by + 5}>{b.name}</text>
               </Link>
@@ -123,18 +123,18 @@ export default function Strand({
             <g key={m.seq} className={`mark ${m.kind} ${m.model ? color(m.model) : ""}`}>
               {m.kind === "crash" || m.kind === "fail" ? (
                 <>
-                  <circle className="gap" cx={mx} cy={Y} r={11} />
+                  <rect className="gap" x={mx - 11} y={Y - 11} width={22} height={22} />
                   <path d={`M${mx - 6},${Y - 6} l12,12 M${mx + 6},${Y - 6} l-12,12`} />
                 </>
               ) : m.kind === "pass" ? (
                 <>
-                  <circle className="gap" cx={mx} cy={Y} r={11} />
+                  <rect className="gap" x={mx - 11} y={Y - 11} width={22} height={22} />
                   <path d={`M${mx - 7},${Y} l5,5 l9,-10`} />
                 </>
               ) : m.kind === "move" ? (
-                <rect x={mx - 8} y={Y - 7} width={16} height={14} rx={3} />
+                <rect x={mx - 8} y={Y - 7} width={16} height={14} />
               ) : (
-                <rect x={mx - 7} y={Y - 7} width={14} height={14} rx={2} transform={`rotate(45 ${mx} ${Y})`} />
+                <rect x={mx - 7} y={Y - 7} width={14} height={14} transform={`rotate(45 ${mx} ${Y})`} />
               )}
               <text x={mx} y={Y - 24} textAnchor="middle">{m.label}</text>
             </g>
@@ -143,6 +143,7 @@ export default function Strand({
         {checkpoints.map((c) => {
           const cx = x.get(c.id)!;
           const isHead = c.id === head;
+          const half = isHead ? 9 : 7;
           const cls = ["node", color(c.model), isHead ? "head" : "", live.has(c.id) ? "" : "off", selected === c.id ? "selected" : ""].join(" ");
           return (
             <g key={c.id} className={cls} tabIndex={0} role="button" aria-pressed={selected === c.id}
@@ -150,14 +151,14 @@ export default function Strand({
               onClick={() => onSelect(c.id)}
               onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onSelect(c.id))}>
               <rect x={cx - 22} y={Y - 22} width={44} height={58} fill="transparent" />
-              {receipts.has(c.id) && <circle className="receipt" cx={cx} cy={Y} r={15} />}
-              <circle className="ring" cx={cx} cy={Y} r={selected === c.id ? 14 : 0} />
-              <circle className="bead" cx={cx} cy={Y} r={isHead ? 10 : 8} />
+              {receipts.has(c.id) && <rect className="receipt" x={cx - 15} y={Y - 15} width={30} height={30} />}
+              {selected === c.id && <rect className="ring" x={cx - 13} y={Y - 13} width={26} height={26} />}
+              <rect className="bead" x={cx - half} y={Y - half} width={half * 2} height={half * 2} />
               <text x={cx} y={Y + 32} textAnchor="middle">{c.id.replace("cp-", "")}</text>
             </g>
           );
         })}
-        {running && <circle className="live" cx={end + 40} cy={Y} r={7} />}
+        {running && <rect className="live" x={end + 34} y={Y - 6} width={12} height={12} />}
       </svg>
     </div>
   );

@@ -21,6 +21,7 @@
   --body: var(--font-sans), system-ui, sans-serif;
   --code: var(--font-jetbrains), ui-monospace, monospace;
 
+  --t-ui: 0.8125rem;
   --t-sm: 0.9375rem;
   --t-md: 1.0625rem;
   --t-lg: 1.3125rem;
@@ -83,7 +84,35 @@ code,
 :focus-visible {
   outline: 2px solid var(--work-soft);
   outline-offset: 3px;
-  border-radius: 6px;
+}
+
+/* ------------------------------------------------------------------ the component style: square, outlined, joined */
+
+/* controls speak in the code face, in capitals, like the labels on a rack */
+.btn,
+.pill,
+.tabs button,
+.rail-new,
+.rail-head,
+.facts dt,
+.grid th {
+  font-family: var(--code);
+  font-size: var(--t-ui);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
+}
+
+/* the sign-in window belongs to Privy; these are its own settings for corners */
+:root,
+#privy-dialog,
+#privy-modal-content {
+  --privy-border-radius-xs: 0 !important;
+  --privy-border-radius-sm: 0 !important;
+  --privy-border-radius-md: 0 !important;
+  --privy-border-radius-mdlg: 0 !important;
+  --privy-border-radius-lg: 0 !important;
+  --privy-border-radius-full: 0 !important;
 }
 
 /* ------------------------------------------------------------------ shell */
@@ -119,13 +148,23 @@ code,
   justify-content: space-between;
   align-items: baseline;
   padding: 0 12px 8px;
-  color: var(--text-2);
-  font-size: var(--t-sm);
+  color: var(--text-3);
 }
 
-.rail-head a {
-  color: var(--text);
-  font-weight: 600;
+.rail-new {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 42px;
+  margin: 0 12px 24px;
+  padding: 0 14px;
+  border: 1px solid var(--text);
+  text-decoration: none;
+}
+
+.rail-new:hover {
+  background: var(--text);
+  color: var(--ink);
 }
 
 .rail-list {
@@ -138,7 +177,6 @@ code,
   display: block;
   padding: 9px 12px;
   text-decoration: none;
-  border-radius: 12px;
 }
 
 .rail-item a:hover {
@@ -147,6 +185,10 @@ code,
 
 .rail-item a[aria-current="page"] {
   background: var(--raised-2);
+}
+
+.rail-item a[aria-current="page"] .nm {
+  color: #fff;
 }
 
 .rail-item .nm {
@@ -191,7 +233,6 @@ main {
 .dot {
   width: 9px;
   height: 9px;
-  border-radius: 50%;
   flex: none;
   background: var(--edge);
 }
@@ -212,10 +253,7 @@ main {
 
 .pill {
   display: inline-block;
-  border-radius: 999px;
-  padding: 1px 12px;
-  font-size: var(--t-sm);
-  font-weight: 600;
+  padding: 2px 9px;
   background: var(--raised-2);
   color: var(--text);
   white-space: nowrap;
@@ -240,7 +278,6 @@ main {
   width: 10px;
   height: 10px;
   margin-right: 8px;
-  border-radius: 2px;
   vertical-align: 0.04em;
   background: var(--m0);
 }
@@ -282,9 +319,16 @@ main {
 .facts {
   display: flex;
   flex-wrap: wrap;
-  gap: 14px 28px;
+  gap: 1px;
   margin: 26px 0 0;
+  padding: 1px;
   font-size: var(--t-sm);
+}
+
+.facts > div {
+  flex: 1 0 auto;
+  padding: 10px 14px 11px;
+  outline: 1px solid var(--line);
 }
 
 .facts dt {
@@ -345,11 +389,7 @@ main {
 /* ------------------------------------------------------------------ controls */
 
 .btn {
-  font: inherit;
-  font-weight: 600;
-  font-size: var(--t-sm);
   min-height: 42px;
-  border-radius: 12px;
   padding: 0 20px;
   border: 1px solid var(--edge);
   background: none;
@@ -401,13 +441,19 @@ select {
   min-height: 42px;
   padding: 8px 14px;
   border: 1px solid var(--edge);
-  border-radius: 12px;
   background: var(--ground);
   color: var(--text);
 }
 
 textarea {
   resize: vertical;
+}
+
+select {
+  appearance: none;
+  padding-right: 38px;
+  text-overflow: ellipsis;
+  background: var(--ground) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='7'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23f3f2ec' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 14px center;
 }
 
 ::placeholder {
@@ -423,9 +469,9 @@ textarea {
 .notice {
   margin: 20px 0 0;
   padding: 12px 18px;
-  border-radius: 12px;
   background: color-mix(in srgb, var(--fail) 14%, var(--ground));
   color: var(--fail);
+  border: 1px solid currentColor;
 }
 
 .notice.ok {
@@ -438,9 +484,7 @@ textarea {
 .strand {
   margin: 36px 0 0;
   padding: 14px 8px;
-  border: 1px solid var(--line);
-  border-radius: 20px;
-  background: var(--raised);
+  border: 1px solid var(--edge);
   overflow-x: auto;
 }
 
@@ -513,7 +557,7 @@ textarea {
 
 .strand .bead {
   fill: var(--c);
-  stroke: var(--raised);
+  stroke: var(--ground);
   stroke-width: 3;
 }
 
@@ -548,17 +592,16 @@ textarea {
   fill: none;
   stroke: var(--c);
   stroke-width: 3.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+  stroke-linecap: square;
 }
 
 .strand .mark .gap {
-  fill: var(--raised);
+  fill: var(--ground);
 }
 
 .strand .mark rect {
   fill: var(--c);
-  stroke: var(--raised);
+  stroke: var(--ground);
   stroke-width: 4;
   paint-order: stroke;
 }
@@ -604,9 +647,9 @@ textarea {
   gap: 18px 32px;
   align-items: center;
   padding: 18px 22px;
-  margin-top: 10px;
-  background: var(--raised-2);
-  border-radius: 20px;
+  margin-top: -1px;
+  border: 1px solid var(--edge);
+  background: var(--raised);
 }
 
 .cp-panel p {
@@ -627,21 +670,23 @@ textarea {
 
 .tabs {
   display: flex;
-  gap: 6px;
   margin: 36px 0 0;
   overflow-x: auto;
+  border-bottom: 1px solid var(--edge);
 }
 
 .tabs button {
-  font: inherit;
-  font-weight: 600;
   background: none;
-  border: 0;
-  border-radius: 999px;
-  padding: 8px 18px;
+  border: solid var(--edge);
+  border-width: 1px 1px 0 0;
+  padding: 12px 20px;
   color: var(--text-2);
   cursor: pointer;
   white-space: nowrap;
+}
+
+.tabs button:first-child {
+  border-left-width: 1px;
 }
 
 .tabs button:hover {
@@ -707,8 +752,7 @@ textarea {
   padding: 14px 18px;
   max-height: 300px;
   overflow: auto;
-  border-radius: 12px;
-  background: var(--raised);
+  border: 1px solid var(--line);
   font-family: var(--code);
   font-size: 0.875rem;
   line-height: 1.65;
@@ -725,9 +769,8 @@ textarea {
 .feed li.model_switch {
   margin: 4px -16px;
   padding: 12px 16px;
-  border: 0;
-  border-radius: 12px;
-  background: var(--raised-2);
+  border: 1px solid var(--edge);
+  background: var(--raised);
 }
 
 /* conversation */
@@ -764,8 +807,7 @@ textarea {
 .msg .call {
   font-family: var(--code);
   font-size: 0.875rem;
-  background: var(--raised);
-  border-radius: 12px;
+  border: 1px solid var(--line);
   padding: 12px 16px;
   max-height: 300px;
   overflow: auto;
@@ -779,20 +821,19 @@ textarea {
 
 table.grid {
   width: 100%;
+  border: 1px solid var(--edge);
   border-collapse: collapse;
 }
 
 .grid th {
   text-align: left;
-  font-weight: 400;
-  font-size: var(--t-sm);
   color: var(--text-3);
-  padding: 8px 18px 8px 0;
+  padding: 10px 16px;
   white-space: nowrap;
 }
 
 .grid td {
-  padding: 14px 18px 14px 0;
+  padding: 14px 16px;
   border-top: 1px solid var(--line);
   white-space: nowrap;
 }
@@ -807,9 +848,9 @@ table.grid {
   font-variant-numeric: tabular-nums;
 }
 
-.grid td.num + td:not(.num),
-.grid th.num + th:not(.num) {
-  padding-left: 14px;
+.grid th + th,
+.grid td + td {
+  border-left: 1px solid var(--line);
 }
 
 .grid tr.best td:first-child a {
@@ -848,17 +889,16 @@ table.grid {
 }
 
 .meter {
-  height: 8px;
+  height: 12px;
   margin-top: 8px;
-  border-radius: 999px;
-  background: var(--raised-2);
+  padding: 2px;
+  border: 1px solid var(--edge);
   overflow: hidden;
 }
 
 .meter i {
   display: block;
   height: 100%;
-  border-radius: inherit;
   background: var(--work);
 }
 
@@ -873,9 +913,7 @@ table.grid {
   gap: 20px 22px;
   margin: 36px 0 48px;
   padding: 28px;
-  background: var(--raised);
-  border: 1px solid var(--line);
-  border-radius: 20px;
+  border: 1px solid var(--edge);
   max-width: 900px;
 }
 
@@ -925,7 +963,6 @@ table.grid {
   }
   .rail-list {
     display: flex;
-    gap: 4px;
     overflow-x: auto;
   }
   .rail-item .nm {
