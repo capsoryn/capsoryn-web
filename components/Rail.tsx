@@ -47,9 +47,13 @@ export default function Rail() {
   return (
     <nav className="rail" aria-label="Capsules">
       <Link href="/" className="brand">
-        <svg viewBox="0 0 32 16" width="32" height="16" aria-hidden="true">
-          <path d="M8 1h8v14H8a7 7 0 0 1 0-14z" fill="#2f57ff" />
-          <path d="M16 1h8a7 7 0 0 1 0 14h-8z" fill="#ffc42e" />
+        <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true">
+          <path d="M12.00 0.50 17.43 3.63 7.47 9.38 2.04 6.25z" fill="#6f8cff" />
+          <path d="M2.04 17.75 12.00 23.50 12.00 17.23 7.47 14.62 7.47 9.38 2.04 6.25z" fill="#2f57ff" />
+          <path d="M12.00 23.50 21.96 17.75 21.96 11.48 12.00 17.23z" fill="#1b38b8" />
+          <path d="M17.98 3.95 21.96 6.25 12.00 12.00 8.02 9.70z" fill="#ffd978" />
+          <path d="M8.02 14.30 12.00 16.60 12.00 12.00 8.02 9.70z" fill="#ffc42e" />
+          <path d="M12.00 16.60 21.96 10.85 21.96 6.25 12.00 12.00z" fill="#d99a12" />
         </svg>
         Capsoryn
       </Link>

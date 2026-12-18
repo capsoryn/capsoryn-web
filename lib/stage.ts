@@ -1,43 +1,50 @@
 import * as THREE from "three";
 
 /**
- * The 3D capsule, shared with capsoryn-site (lib/stage.ts there) plus a "panel" slot. The body is the agent's work, the cap is the model, and each bead
- * stands for a piece of state. Every scene only sets targets; springs carry the beads there.
+ * The Agent Capsule, drawn as a computing container, shared with capsoryn-site (lib/stage.ts there) plus a
+ * "panel" slot. The blue body is the agent's work. The module slotted into its edge
+ * is the model, and slides out when the model is switched. Each bead stands for a piece of state.
+ * Every scene only sets targets; springs carry the beads there.
  */
 export type Scene = "run" | "kill" | "switch" | "move" | "fork" | "prove";
 
-const R = 1;
-const L = 1.35;
+const H = 1.2; // half the container's side
+const MODULE = 0.98; // side of the model module's square end
+const GAP = 0.05;
+const TURN = new THREE.Euler(0.6, -0.72, 0);
 const BODY = new THREE.Color("#2f57ff");
 const CAPS = ["#ffc42e", "#eef1f6", "#b39bff"].map((c) => new THREE.Color(c));
 const ALARM = new THREE.Color("#ff4b33");
 
 const SHELL_VERT = /* glsl */ `
-  varying vec3 vN; varying vec3 vP;
+  varying vec3 vN; varying vec3 vP; varying float vE;
   void main() {
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
     vN = normalMatrix * normal; vP = mv.xyz;
+    vec3 f = abs(normal); vE = 1.0 - max(f.x, max(f.y, f.z)); // 0 on a face, more on a rounded edge
     gl_Position = projectionMatrix * mv;
   }`;
 
-// Gel: clear face-on, coloured at the edges, with two studio strip lights reflected in it.
+// Glass: clear face-on, coloured at the rounded edges, reflecting two soft studio lights.
 const SHELL_FRAG = /* glsl */ `
   uniform vec3 uTint; uniform float uOpacity; uniform float uBack;
-  varying vec3 vN; varying vec3 vP;
-  // a soft studio light: bright core, long falloff, fading out where the domes curve away
-  float strip(vec3 n, float at, float w) {
-    float d = (n.y - at) / w;
-    return exp(-d * d) * smoothstep(0.15, 0.75, n.z);
+  varying vec3 vN; varying vec3 vP; varying float vE;
+  float panel(vec3 r, vec3 at, float w) {
+    return smoothstep(1.0 - w, 1.0, dot(r, normalize(at)));
   }
   void main() {
     vec3 n = normalize(vN); if (!gl_FrontFacing) n = -n;
     vec3 v = normalize(-vP);
     float ndv = clamp(dot(n, v), 0.0, 1.0);
-    float rim = pow(1.0 - ndv, 1.9);
-    float hot = 0.75 * strip(n, 0.58, 0.055) + 0.28 * strip(n, 0.50, 0.16) + 0.16 * strip(n, -0.66, 0.07);
-    vec3 col = uTint * (0.50 + 0.75 * rim) + vec3(1.0) * hot * 0.8;
-    float a = 0.26 + rim * 0.66 + hot * 0.55;
-    if (uBack > 0.5) { col = uTint * (0.22 + 0.5 * rim); a = 0.42 + 0.4 * rim; }
+    float rim = pow(1.0 - ndv, 1.6);
+    vec3 r = reflect(-v, n);
+    float hot = panel(r, vec3(-0.25, 0.95, 0.3), 0.09) + 0.5 * panel(r, vec3(-0.9, 0.35, 0.35), 0.08)
+      + 0.3 * panel(r, vec3(0.8, -0.2, 0.6), 0.16);
+    float edge = smoothstep(0.03, 0.24, vE);
+    float tone = 0.62 + 0.55 * max(n.y, 0.0) - 0.22 * n.x; // top light, left mid, right dark, as in the logo
+    vec3 col = uTint * (tone + 0.35 * rim) + mix(uTint, vec3(1.0), 0.55) * edge * 0.6 + vec3(1.0) * hot * 0.45;
+    float a = 0.2 + 0.16 * max(n.y, 0.0) + 0.3 * rim + 0.42 * edge + hot * 0.4;
+    if (uBack > 0.5) { col = uTint * (0.15 + 0.35 * rim + 0.3 * edge); a = 0.4 + 0.25 * rim; }
     gl_FragColor = vec4(col, clamp(a, 0.0, 1.0) * uOpacity);
     #include <colorspace_fragment>
   }`;
@@ -65,34 +72,73 @@ const BEAD_FRAG = /* glsl */ `
     float lum = dot(vC, vec3(0.3, 0.6, 0.1));
     vec3 base = mix(vC, uAlarmColor * (0.35 + lum * 0.9), uAlarm * 0.9);
     vec3 col = base * (0.16 + 1.05 * key * key) + base * rim * 0.5 + spec * 0.55;
-    float ring = exp(-pow((vW.x - uPulse) * 3.2, 2.0));
+    float ring = exp(-pow((vW.y - uPulse) * 3.2, 2.0));
     float lit = exp(-pow((vOrder - uSweep) * 22.0, 2.0)) * step(0.0, uSweep);
     col += (vC * 0.9 + 0.35) * ring * 0.55 + vec3(1.0, 0.86, 0.45) * lit * 1.4;
     gl_FragColor = vec4(col, 1.0);
     #include <colorspace_fragment>
   }`;
 
-function lathe(points: [number, number][]) {
-  const g = new THREE.LatheGeometry(points.map(([r, y]) => new THREE.Vector2(r, y)), 72);
-  g.rotateZ(-Math.PI / 2); // axis from +y to +x
+/**
+ * A block with rounded edges: the outline `core` (counter-clockwise, in x and y) runs from -depth to
+ * +depth along z, and everything is then grown outwards by `r`.
+ */
+function block(core: [number, number][], depth: number, r: number) {
+  const m = core.length, ARC = 7;
+  const normal = (i: number) => {
+    const [ax, ay] = core[i % m], [bx, by] = core[(i + 1) % m];
+    const d = Math.hypot(bx - ax, by - ay);
+    return Math.atan2(-(bx - ax) / d, (by - ay) / d);
+  };
+  const rim: [number, number, number][] = []; // point on the outline, and the way it faces
+  core.forEach(([x, y], i) => {
+    const from = normal(i + m - 1);
+    let turn = normal(i) - from;
+    if (turn > Math.PI) turn -= 2 * Math.PI;
+    if (turn < -Math.PI) turn += 2 * Math.PI;
+    const steps = turn > 0 ? ARC : 1; // inner corners stay sharp
+    for (let k = 0; k <= steps; k++) rim.push([x, y, from + (turn * k) / steps]);
+  });
+  const pos: number[] = [], nor: number[] = [], idx: number[] = [];
+  const rows: [number, number][] = []; // z of the core, and tilt towards the end
+  for (let k = 0; k <= ARC; k++) rows.push([-depth, (k / ARC - 1) * (Math.PI / 2)]);
+  for (let k = 0; k <= ARC; k++) rows.push([depth, (k / ARC) * (Math.PI / 2)]);
+  for (const [z, tilt] of rows)
+    for (const [x, y, a] of rim) {
+      const n = [Math.cos(a) * Math.cos(tilt), Math.sin(a) * Math.cos(tilt), Math.sin(tilt)];
+      pos.push(x + n[0] * r, y + n[1] * r, z + n[2] * r);
+      nor.push(...n);
+    }
+  const w = rim.length;
+  for (let j = 0; j < rows.length - 1; j++)
+    for (let i = 0; i < w; i++) {
+      const a = j * w + i, b = j * w + ((i + 1) % w);
+      idx.push(a, b, b + w, a, b + w, a + w);
+    }
+  const faces = THREE.ShapeUtils.triangulateShape(core.map(([x, y]) => new THREE.Vector2(x, y)), []);
+  for (const side of [-1, 1]) {
+    const base = pos.length / 3;
+    for (const [x, y] of core) {
+      pos.push(x, y, side * (depth + r));
+      nor.push(0, 0, side);
+    }
+    for (const [a, b, c] of faces) idx.push(base + a, base + (side > 0 ? b : c), base + (side > 0 ? c : b));
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+  g.setIndex(idx);
   return g;
 }
 
+/** The container, with room along one edge, and the module that fills it. */
 function shellGeometries() {
-  const dome = 20;
-  const body: [number, number][] = [];
-  for (let i = 0; i <= dome; i++) {
-    const a = (i / dome) * (Math.PI / 2);
-    body.push([Math.max(0.0001, R * Math.sin(a)), -L - R * Math.cos(a)]);
-  }
-  body.push([R, -0.4], [R, 0.28]);
-  const c = 1.055;
-  const cap: [number, number][] = [[c - 0.035, -0.2], [c, -0.19], [c, 0.5]];
-  for (let i = 0; i <= dome; i++) {
-    const a = (1 - i / dome) * (Math.PI / 2);
-    cap.push([Math.max(0.0001, c * Math.sin(a)), L + c * Math.cos(a)]);
-  }
-  return { body: lathe(body), cap: lathe(cap) };
+  const r = 0.15, o = H - r, inner = H - MODULE - GAP - r;
+  const s = 0.12, lo = H - MODULE + s, hi = H - s;
+  return {
+    body: block([[-o, -o], [o, -o], [o, inner], [inner, inner], [inner, o], [-o, o]], o, r),
+    cap: block([[lo, lo], [hi, lo], [hi, hi], [lo, hi]], H - s, s),
+  };
 }
 
 /** A window: a rounded outline with a title bar. */
@@ -110,6 +156,9 @@ function machineOutline(w: number, h: number, r: number) {
 }
 
 const MACHINE_Y = 1.16;
+const MOVE = 0.4;
+const FORK = 0.46;
+const FORKS = [[0, 1.02], [-1.12, -0.72], [1.12, -0.72]]; // where the three branches stand
 
 class Shell {
   group = new THREE.Group();
@@ -147,7 +196,7 @@ class Shell {
   }
 }
 
-/** Deterministic, so the capsule looks the same on every visit. */
+/** Deterministic, so it looks the same on every visit. */
 function rng(seed: number) {
   return () => {
     seed = (seed + 0x6d2b79f5) | 0;
@@ -168,6 +217,10 @@ export class CapsuleStage {
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(30, 1, 0.1, 60);
   private root = new THREE.Group();
+  private rig = new THREE.Group(); // turns the container; positions on screen are undone inside it
+  private spots = FORKS.map(() => new THREE.Vector3());
+  private spot = new THREE.Vector3();
+  private unturn = new THREE.Quaternion();
   private shells: Shell[] = [];
   private frames: THREE.LineSegments[] = [];
   private beads: THREE.InstancedMesh;
@@ -176,7 +229,8 @@ export class CapsuleStage {
   private n: number;
   private pos: Float32Array;
   private vel: Float32Array;
-  private polar: Float32Array; // x, radius, angle, spring stiffness
+  private home: Float32Array; // where each bead rests in the container
+  private pull: Float32Array; // how stiff its spring is
   private burst: Float32Array;
   private mode: Scene = "run";
   
@@ -198,6 +252,7 @@ export class CapsuleStage {
     this.renderer.setClearColor(0x000000, 0);
     this.camera.position.z = 12;
     this.scene.add(this.root);
+    this.root.add(this.rig);
     const small = true; // a panel, not a full page
     this.n = small ? 560 : 1050;
     const beadR = small ? 0.115 : 0.095;
@@ -208,7 +263,7 @@ export class CapsuleStage {
       const s = new Shell(geo);
       s.tintCap.copy(CAPS[i]);
       this.shells.push(s);
-      this.root.add(s.group);
+      this.rig.add(s.group);
     }
 
     const box = machineOutline(2.1, 1.0, 0.16);
@@ -233,13 +288,14 @@ export class CapsuleStage {
     this.beads.renderOrder = 2;
     this.pos = new Float32Array(this.n * 3);
     this.vel = new Float32Array(this.n * 3);
-    this.polar = new Float32Array(this.n * 4);
+    this.home = new Float32Array(this.n * 3);
+    this.pull = new Float32Array(this.n);
     this.burst = new Float32Array(this.n * 3);
     const size = new Float32Array(this.n);
     this.fill(beadR, size);
     bead.setAttribute("aOrder", new THREE.InstancedBufferAttribute(Float32Array.from({ length: this.n }, (_, i) => i / this.n), 1));
     this.sizes = size;
-    this.root.add(this.beads);
+    this.rig.add(this.beads);
     this.resize();
     this.place(1);
     for (let i = 0; i < this.n; i++) this.target(i, this.pos, i * 3);
@@ -247,28 +303,20 @@ export class CapsuleStage {
   }
   private sizes: Float32Array;
 
-  /** Pack beads into the capsule: random points, then push overlapping neighbours apart. */
+  /** Pack beads into the container: random points, then push overlapping neighbours apart. */
   private fill(beadR: number, size: Float32Array) {
     const r = rng(7);
-    const wall = R - beadR - 0.03;
+    const wall = H - beadR - 0.05;
     const p: number[][] = [];
     const inside = (q: number[]) => {
-      const x = Math.max(0, Math.abs(q[0]) - L);
-      const d = Math.hypot(x, q[1], q[2]);
-      if (d > wall) {
-        const k = wall / d;
-        q[1] *= k; q[2] *= k;
-        if (x > 0) q[0] = Math.sign(q[0]) * (L + x * k);
-      }
+      for (let a = 0; a < 3; a++) q[a] = clamp(q[a], -wall, wall);
     };
     for (let i = 0; i < this.n; i++) {
-      const q = [(r() * 2 - 1) * (L + wall), (r() * 2 - 1) * wall, (r() * 2 - 1) * wall];
-      inside(q);
-      p.push(q);
+      p.push([(r() * 2 - 1) * wall, (r() * 2 - 1) * wall, (r() * 2 - 1) * wall]);
       size[i] = beadR * (0.74 + r() * 0.36);
     }
     const cell = beadR * 2.1;
-    for (let pass = 0; pass < 14; pass++) {
+    for (let pass = 0; pass < 16; pass++) {
       const grid = new Map<string, number[]>();
       const key = (q: number[], a = 0, b = 0, c = 0) =>
         `${Math.floor(q[0] / cell) + a},${Math.floor(q[1] / cell) + b},${Math.floor(q[2] / cell) + c}`;
@@ -295,11 +343,12 @@ export class CapsuleStage {
         inside(q);
       });
     }
-    p.sort((a, b) => a[0] - b[0]); // order along the axis becomes order in the chain
+    p.sort((a, b) => a[1] - b[1]); // order from the bottom up becomes order in the chain
     const color = new THREE.Color();
     const palette = ["#f4f2ea", "#f4f2ea", "#f4f2ea", "#6f8cff", "#3f66ff", "#ffcf4d", "#c9d3ee"].map((c) => new THREE.Color(c));
     p.forEach((q, i) => {
-      this.polar.set([q[0], Math.hypot(q[1], q[2]), Math.atan2(q[2], q[1]), 0.02 + r() * 0.045], i * 4);
+      this.home.set(q, i * 3);
+      this.pull[i] = 0.02 + r() * 0.045;
       const u = r() * 2 - 1, a = r() * Math.PI * 2, s = Math.sqrt(1 - u * u), m = 0.35 + r() * 1.25;
       this.burst.set([u * m * 1.2, s * Math.cos(a) * m * 1.25, s * Math.sin(a) * m], i * 3);
       color.copy(palette[Math.floor(r() * palette.length)]);
@@ -307,26 +356,36 @@ export class CapsuleStage {
     });
   }
 
-  /** Where bead i belongs right now, in the capsule's own space. */
+  /** Where bead i belongs right now, in the container's own space. */
   private target(i: number, out: Float32Array, o: number) {
-    const x = this.polar[i * 4], r = this.polar[i * 4 + 1];
-    const a = this.polar[i * 4 + 2] + this.time * 0.22 * (1.25 - r * 0.45);
-    let tx = x, ty = r * Math.cos(a), tz = r * Math.sin(a);
-    if (this.mode === "kill" && this.broken()) {
-      tx += this.burst[i * 3] + Math.sign(x) * 0.55;
-      ty += this.burst[i * 3 + 1];
-      tz += this.burst[i * 3 + 2] * 0.8;
-    } else if (this.mode === "fork") {
-      const g = (i % 3) - 1;
-      tx = tx * 0.5; ty = ty * 0.5 - g * 1.42; tz *= 0.5;
-    } else if (this.mode === "move") {
-      tx *= 0.52; ty = ty * 0.52 + this.travel(); tz *= 0.52;
-    } else if (this.mode === "prove") {
-      const u = i / this.n;
-      const b = u * Math.PI * 2 * 11 + this.time * 0.35;
-      tx = (u - 0.5) * 4.5; ty = Math.cos(b) * 0.92; tz = Math.sin(b) * 0.92;
+    let x = this.home[i * 3], y = this.home[i * 3 + 1], z = this.home[i * 3 + 2];
+    // the beads travel round in square rings, from the body through the model and back
+    const ring = Math.max(Math.abs(x), Math.abs(y));
+    if (ring > 0.01) {
+      let t = y === -ring ? x / ring + 1 : x === ring ? y / ring + 3 : y === ring ? 5 - x / ring : 7 - y / ring;
+      t = (t + (this.time * 0.16) / Math.max(0.35, ring)) % 8;
+      const k = (t % 2) - 1;
+      [x, y] = t < 2 ? [k, -1] : t < 4 ? [1, k] : t < 6 ? [-k, 1] : [-1, -k];
+      x *= ring; y *= ring;
     }
-    out[o] = tx; out[o + 1] = ty; out[o + 2] = tz;
+    z += Math.sin(this.time * 0.8 + i) * 0.02;
+    if (this.mode === "kill" && this.broken()) {
+      x += this.burst[i * 3] * 0.8 + Math.sign(x) * 0.4;
+      y += this.burst[i * 3 + 1] * 0.75 + Math.sign(y) * 0.25;
+      z += this.burst[i * 3 + 2] * 0.8;
+    } else if (this.mode === "fork") {
+      const s = this.spots[i % 3];
+      x = x * FORK + s.x; y = y * FORK + s.y; z = z * FORK + s.z;
+    } else if (this.mode === "move") {
+      x = x * MOVE + this.spot.x; y = y * MOVE + this.spot.y; z = z * MOVE + this.spot.z;
+    } else if (this.mode === "prove") {
+      // a chain of records wound round the container, corner by corner
+      const u = i / this.n, b = u * Math.PI * 2 * 7 + this.time * 0.3;
+      const c = Math.cos(b), s = Math.sin(b);
+      const k = 1.5 / Math.pow(c ** 8 + s ** 8, 1 / 8);
+      x = c * k; y = (u - 0.5) * 3; z = s * k;
+    }
+    out[o] = x; out[o + 1] = y; out[o + 2] = z;
   }
 
   private broken() {
@@ -377,8 +436,8 @@ export class CapsuleStage {
     const viewW = 2 * 12 * Math.tan((15 * Math.PI) / 180) * this.camera.aspect;
     const flat = this.mode === "move" || this.mode === "fork";
     const t = {
-      x: 0, y: 0, tilt: flat ? 0 : this.mode === "prove" ? 0.2 : 0.42,
-      s: Math.min(flat ? 1.3 : 1.2, viewW / (flat ? 4.6 : 5.4)) * (this.mode === "kill" ? 0.72 : this.mode === "prove" ? 0.9 : 1),
+      x: 0, y: 0, tilt: 0,
+      s: Math.min(1.3, viewW / (flat ? 4.9 : 4.6)) * (this.mode === "kill" ? 0.72 : this.mode === "prove" ? 0.9 : 1),
     };
     this.at.x += (t.x - this.at.x) * k;
     this.at.y += (t.y - this.at.y) * k;
@@ -388,7 +447,12 @@ export class CapsuleStage {
     this.lean.y += (this.pointer.y * 0.1 - this.lean.y) * Math.min(1, k * 1.2);
     this.root.position.set(this.at.x, this.at.y + (this.still ? 0 : Math.sin(this.time * 0.7) * 0.05), 0);
     this.root.scale.setScalar(this.at.s);
-    this.root.rotation.set(this.lean.y, this.lean.x, this.at.tilt);
+    this.root.rotation.set(0, 0, this.at.tilt);
+    const sway = this.still ? 0 : Math.sin(this.time * 0.35) * 0.09;
+    this.rig.rotation.set(TURN.x + this.lean.y, TURN.y + this.lean.x + sway, 0);
+    this.unturn.copy(this.rig.quaternion).invert();
+    this.spots.forEach((s, i) => s.set(FORKS[i][0], FORKS[i][1], 0).applyQuaternion(this.unturn));
+    this.spot.set(0, this.mode === "move" ? this.travel() : 0, 0).applyQuaternion(this.unturn);
     this.frames.forEach((f, i) => {
       f.position.set(this.at.x, this.at.y + (i ? -MACHINE_Y : MACHINE_Y) * this.at.s, 0);
       f.scale.setScalar(this.at.s);
@@ -402,29 +466,34 @@ export class CapsuleStage {
     let capX = 0, capO = 1;
     if (this.mode === "switch") {
       const t = this.since;
-      if (t < 1) { capX = ease(t / 0.9) * 2.6; capO = 1 - ease((t - 0.35) / 0.5); }
+      if (t < 1) { capX = ease(t / 0.9) * 2.5; capO = 1 - ease((t - 0.35) / 0.5); }
       else {
         if (!this.swapped) { this.finishSwap(); this.swapped = true; }
-        capX = (1 - ease((t - 1.05) / 1)) * 2.6; capO = ease((t - 1.05) / 0.5);
+        capX = (1 - ease((t - 1.05) / 1)) * 2.5; capO = ease((t - 1.05) / 0.5);
       }
     }
     const shown = this.mode === "prove" ? 0.13 : 1;
     a.tintCap.lerp(this.mode === "fork" ? CAPS[0] : CAPS[this.capIndex], this.mode === "switch" && this.since < 1 ? 0 : Math.max(k, 0.2));
-    a.body.position.x = mix(a.body.position.x, broken ? -0.85 : 0);
-    a.body.rotation.z = mix(a.body.rotation.z, broken ? 0.24 : 0);
-    a.cap.position.x = this.mode === "switch" ? capX : mix(a.cap.position.x, broken ? 0.9 : 0);
-    a.cap.rotation.z = mix(a.cap.rotation.z, broken ? -0.3 : 0);
+    const open = (part: THREE.Group, x: number, y: number, z: number, turn: number) => {
+      part.position.set(mix(part.position.x, broken ? x : 0), mix(part.position.y, broken ? y : 0),
+        mix(part.position.z, broken ? z : 0));
+      part.rotation.z = mix(part.rotation.z, broken ? turn : 0);
+    };
+    open(a.body, -0.4, -0.35, 0, 0.12);
+    open(a.cap, 0.75, 0.75, 0.2, -0.35);
+    if (this.mode === "switch") a.cap.position.z = capX;
     this.fade = mix(this.fade, shown);
     a.opacity(this.fade, this.fade * capO);
 
     const fork = this.mode === "fork";
     this.split = mix(this.split, fork ? 1 : 0);
-    this.shrink = mix(this.shrink, fork ? 0.5 : this.mode === "move" ? 0.52 : 1);
+    this.shrink = mix(this.shrink, fork ? FORK : this.mode === "move" ? MOVE : 1);
     a.group.scale.setScalar(this.shrink);
-    a.group.position.y = mix(a.group.position.y, this.mode === "move" ? this.travel() : 0);
+    this.lift.lerp(this.home0.set(0, fork ? FORKS[0][1] : this.mode === "move" ? this.travel() : 0, 0), k);
+    a.group.position.copy(this.lift).applyQuaternion(this.unturn);
     [b, c].forEach((s, i) => {
-      s.group.scale.setScalar(0.5);
-      s.group.position.y = (i ? -1.42 : 1.42) * this.split;
+      s.group.scale.setScalar(FORK);
+      s.group.position.copy(this.spots[i + 1]).multiplyScalar(this.split);
       s.opacity(this.split > 0.04 ? this.split : 0);
     });
     this.frames.forEach((f) => {
@@ -434,9 +503,11 @@ export class CapsuleStage {
     });
     const u = this.beadMat.uniforms;
     u.uAlarm.value = mix(u.uAlarm.value, broken ? 1 : 0);
-    u.uPulse.value = this.mode === "run" && !this.still ? ((this.time * 1.5) % 9) - 3 : -9;
+    u.uPulse.value = this.mode === "run" && !this.still ? ((this.time * 1.3) % 8) - 2.5 : -9;
     u.uSweep.value = this.mode === "prove" ? (this.still ? 0.5 : (this.since * 0.28) % 1.25) : -1;
   }
+  private lift = new THREE.Vector3();
+  private home0 = new THREE.Vector3();
   private fade = 1;
   private split = 0;
   private shrink = 1;
@@ -448,7 +519,7 @@ export class CapsuleStage {
     const tmp = this.tmp;
     for (let i = 0; i < this.n; i++) {
       this.target(i, tmp, 0);
-      const k = this.polar[i * 4 + 3] * f;
+      const k = this.pull[i] * f;
       const damp = Math.pow(0.84, f);
       for (let a = 0; a < 3; a++) {
         const j = i * 3 + a;
@@ -459,7 +530,7 @@ export class CapsuleStage {
     const k = 1 - Math.pow(0.9, f);
     this.place(k);
     this.shellsTo(k);
-    this.grow += ((this.mode === "fork" || this.mode === "move" ? 0.62 : this.mode === "prove" ? 0.8 : 1) - this.grow) * k;
+    this.grow += ((this.mode === "fork" || this.mode === "move" ? 0.5 : this.mode === "prove" ? 0.72 : 1) - this.grow) * k;
   }
   private tmp = new Float32Array(3);
   private grow = 1;
@@ -481,7 +552,7 @@ export class CapsuleStage {
     if (this.mode === "switch" && !this.swapped) { this.finishSwap(); this.swapped = true; }
     this.place(1);
     this.shellsTo(1);
-    this.grow = this.mode === "fork" || this.mode === "move" ? 0.62 : this.mode === "prove" ? 0.8 : 1;
+    this.grow = this.mode === "fork" || this.mode === "move" ? 0.5 : this.mode === "prove" ? 0.72 : 1;
     for (let i = 0; i < this.n; i++) this.target(i, this.pos, i * 3);
     this.vel.fill(0);
     this.write();

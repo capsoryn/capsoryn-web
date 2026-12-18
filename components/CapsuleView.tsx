@@ -14,7 +14,7 @@ const PLAYS: Record<string, [Scene, number]> = {
 const FRESH_MS = 8000;
 
 /**
- * The agent as a capsule: the blue body is its work, the cap its model. It stirs while the agent
+ * The agent as a container: the blue body is its work, the yellow module its model. It stirs while the agent
  * runs, bursts when a run is interrupted and closes again when the agent is back.
  */
 export default function CapsuleView({ events, state, cap }: { events: CapsuleEvent[]; state: string; cap: number }) {
